@@ -21,13 +21,13 @@ export function RunSummary({ run }: { run: TestRun }) {
     <div className="run-summary">
       <strong>{passed}/{run.results.length} passing</strong>
       {before !== undefined && <span className="muted"> (current version: {before}/{run.baseline!.length})</span>}
-      {run.baseline && <div className="muted">One simulated call per scenario: LLM conversations vary, so re-run before trusting a single flip.</div>}
+      {run.baseline && (run.trials ?? 1) === 1 && <div className="muted">One simulated call per scenario: LLM conversations vary, so re-run (or use 3 runs per scenario in Tests) before trusting a single flip.</div>}
       <ul>
         {run.results.map((r) => {
           const b = run.baseline?.find((x) => x.scenario_id === r.scenario_id && x.name === r.name)
           return (
             <li key={r.name} className={r.passed ? 'ok' : 'ko'}>
-              {r.passed ? '✔' : '✖'} {r.name}
+              {r.passed ? '✔' : '✖'} {r.name}{(r.trials ?? 1) > 1 && <span className="muted"> · {r.wins}/{r.trials} runs</span>}
               {b && b.passed !== r.passed && <span className={`pill ${r.passed ? 'pill-added' : 'pill-removed'}`}>{r.passed ? 'now passes' : 'now fails'}</span>}
             </li>
           )
@@ -38,6 +38,8 @@ export function RunSummary({ run }: { run: TestRun }) {
 }
 
 type Props = {
+  trials: number
+  onTrials: (n: number) => void
   scenarios: Scenario[]
   lastRun?: TestRun
   busy: string | null
@@ -61,6 +63,12 @@ export default function Tests(p: Props) {
         <button className="btn btn-primary btn-sm" disabled={!!p.busy || !p.scenarios.length} onClick={() => p.onRun()}>Run all ({p.scenarios.length})</button>
         <button className="btn btn-sm" disabled={!!p.busy || !p.hasGuidelines} onClick={p.onGenerate} title={p.hasGuidelines ? '' : 'Add guidelines in Agent settings first'}>Generate from guidelines</button>
         <button className="btn btn-sm btn-ghost" onClick={() => setAdding((a) => !a)}>+ Write one</button>
+        <label className="small muted trials" title="LLM conversations vary: with 3 runs a scenario passes on a majority (slower, steadier)">
+          Runs per scenario
+          <select value={p.trials} onChange={(e) => p.onTrials(Number(e.target.value))}>
+            <option value={1}>1 (fast)</option><option value={3}>3 (reliable)</option>
+          </select>
+        </label>
       </div>
       {p.busy && <div className="thinking small">{p.busy}</div>}
       {p.lastRun && <div className="small muted">Last run on {p.lastRun.target}: {p.lastRun.results.filter((r) => r.passed).length}/{p.lastRun.results.length} passing</div>}
@@ -80,6 +88,7 @@ export default function Tests(p: Props) {
               <div className="card-head" onClick={() => setOpen(open === s.id ? null : s.id)}>
                 <span className={r ? (r.passed ? 'ok' : 'ko') : 'muted'}>{r ? (r.passed ? '✔' : '✖') : '○'}</span>
                 <strong>{s.name}</strong>
+                {r && (r.trials ?? 1) > 1 && <span className="muted small">{r.wins}/{r.trials}</span>}
                 <span className="pill">{s.origin.startsWith('call:') ? 'from call' : s.origin}</span>
                 <span className="spacer" />
                 <button className="btn btn-sm btn-ghost" disabled={!!p.busy} onClick={(e) => { e.stopPropagation(); p.onRun([s.id]) }}>Run</button>

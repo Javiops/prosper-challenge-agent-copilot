@@ -38,8 +38,8 @@ export const api = {
   addScenarios: (id: string, scenarios: NewScenario[]) => req<Scenario[]>('POST', `/api/agents/${id}/scenarios`, scenarios),
   deleteScenario: (id: string, sid: string) => req<Scenario[]>('DELETE', `/api/agents/${id}/scenarios/${sid}`),
   generateScenarios: (id: string) => req<Scenario[]>('POST', `/api/agents/${id}/scenarios/generate`),
-  runTests: (id: string, body: { config?: AgentConfig; scenario_ids?: string[]; compare_with_current?: boolean }) =>
-    req<TestRun>('POST', `/api/agents/${id}/tests/run`, body),
+  runTests: (id: string, body: { config?: AgentConfig; scenario_ids?: string[]; compare_with_current?: boolean; trials?: number }) =>
+    req<Job<TestRun>>('POST', `/api/agents/${id}/tests/run`, { ...body, background: true }),
 
   chat: (id: string, body: { instruction: string; config: AgentConfig; history: { role: string; content: string }[]; guidelines?: string }) =>
     req<Proposal>('POST', `/api/agents/${id}/copilot/chat`, body),
@@ -50,3 +50,15 @@ export const api = {
 }
 
 export const diffApi = (old: unknown, next: unknown) => req<import('./types').ConfigDiff>('POST', '/api/diff', { old, new: next })
+
+/** Poll a background job until it finishes, reporting each new progress message. */
+export async function waitForJob<T>(job: Job<T>, onProgress: (message: string) => void): Promise<T> {
+  while (job.status === 'running') {
+    await new Promise((r) => setTimeout(r, 1200))
+    job = await api.job<T>(job.id)
+    const last = job.events[job.events.length - 1]
+    if (last) onProgress(last.message)
+  }
+  if (job.status === 'error' || job.result === null) throw new Error(job.error ?? 'Job failed')
+  return job.result
+}

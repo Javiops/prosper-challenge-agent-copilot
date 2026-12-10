@@ -141,11 +141,24 @@ async def run_scenario(llm: LLM, config: dict, scenario: dict, guidelines: str) 
 
 
 async def run_suite(llm: LLM, config: dict, scenarios: list[dict], guidelines: str,
-                    concurrency: int = 4) -> list[dict]:
+                    concurrency: int = 6, trials: int = 1, on_result=None) -> list[dict]:
+    """Run every scenario `trials` times. LLM conversations vary from run to run,
+    so with trials > 1 a scenario passes on a majority and reports its pass rate."""
     sem = asyncio.Semaphore(concurrency)
 
-    async def one(s):
+    async def attempt(s):
         async with sem:
             return await run_scenario(llm, config, s, guidelines)
+
+    async def one(s):
+        runs = await asyncio.gather(*(attempt(s) for _ in range(max(1, trials))))
+        wins = sum(r["passed"] for r in runs)
+        # Show a failing transcript when it failed at least once: that's what needs reading.
+        shown = next((r for r in runs if not r["passed"]), runs[0]) if wins < len(runs) else runs[0]
+        result = {**shown, "passed": wins * 2 > len(runs), "pass_rate": round(wins / len(runs), 2),
+                  "trials": len(runs), "wins": wins}
+        if on_result:
+            await on_result(result)
+        return result
 
     return await asyncio.gather(*(one(s) for s in scenarios))

@@ -170,3 +170,4 @@ blockquote { margin: 0; padding: 6px 10px; border-left: 3px solid var(--line); b
 .react-flow__edge-text { font-family: ui-monospace, monospace; }
 .btn-auto { border-color: #c7d2fe; color: var(--primary); background: var(--primary-weak); }
 .cluster-issues { margin: 0; padding-left: 18px; }
+.trials { display: inline-flex; gap: 6px; align-items: center; margin-left: auto; } .trials select { width: auto; padding: 2px 6px; }

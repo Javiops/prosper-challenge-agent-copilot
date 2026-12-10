@@ -137,3 +137,18 @@ async def test_cluster_keeps_every_issue_once():
     out = await reviewer.cluster_issues(llm, issues)
     assert out[0]["title"] == "chest pain"            # dropped by the model -> kept, sorted first (high)
     assert out[1]["issue_ids"] == ["c0#1", "c1#1"] and out[1]["calls"] == 2
+
+
+@pytest.mark.asyncio
+async def test_run_suite_majority_vote():
+    verdicts = iter([True, False, True])
+    llm = FakeLLM(json_fn=lambda m: {"passed": next(verdicts), "checks": [], "summary": ""})
+    seen = []
+
+    async def on_result(r):
+        seen.append(r["name"])
+
+    out = await simulator.run_suite(llm, EXAMPLE, [{"id": "s", "name": "s", "caller": "c", "expected": "e"}], "",
+                                    trials=3, on_result=on_result)
+    assert out[0]["passed"] is True and out[0]["pass_rate"] == 0.67 and out[0]["wins"] == 2
+    assert seen == ["s"]

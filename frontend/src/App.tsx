@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ReactFlowProvider } from '@xyflow/react'
-import { api, diffApi } from './api'
+import { api, diffApi, waitForJob } from './api'
 import { uniqueName, withRemoved, type Pos } from './graph'
 import type { Agent, AgentConfig, Call, ConfigDiff, LintIssue, Proposal, TestRun } from './types'
 import Canvas from './components/Canvas'
@@ -36,6 +36,8 @@ export default function App() {
   const [showCall, setShowCall] = useState(false)
   const [health, setHealth] = useState<{ openai: boolean; elevenlabs: boolean } | null>(null)
   const [newAgent, setNewAgent] = useState<{ name: string; guidelines: string } | null>(null)
+  const [trials, setTrials] = useState<number>(() => Number(localStorage.getItem('trials') ?? 1) || 1)
+  useEffect(() => { localStorage.setItem('trials', String(trials)) }, [trials])
   const [pendingBuild, setPendingBuild] = useState<string | null>(null)
   const positionsTimer = useRef<number | undefined>(undefined)
 
@@ -170,7 +172,8 @@ export default function App() {
         scenarios = await api.addScenarios(agent.id, missing.map((s) => ({ ...s, origin: s.origin ?? 'copilot' })))
         setAgent({ ...agent, scenarios })
       }
-      const run = await api.runTests(agent.id, { config: proposal.agent, compare_with_current: true })
+      const job = await api.runTests(agent.id, { config: proposal.agent, compare_with_current: true, trials })
+      const run = await waitForJob(job, (m) => setBusyFor('copilot', `Verifying · ${m}`))
       setProposalRun(run)
     } catch (e) { notify((e as Error).message, true) } finally { setBusyFor('copilot', null) }
   }
@@ -181,15 +184,8 @@ export default function App() {
     const start = proposal
     setBusyFor('copilot', 'Autopilot: starting…')
     try {
-      let job = await api.autopilot(agent.id, { agent: start.agent!, base: draft, scenarios: start.scenarios, goal: start.summary ?? '' })
-      while (job.status === 'running') {
-        await new Promise((r) => setTimeout(r, 1500))
-        job = await api.job<typeof job.result>(job.id) as typeof job
-        const last = job.events[job.events.length - 1]
-        if (last) setBusyFor('copilot', `Autopilot · ${last.message}`)
-      }
-      if (job.status === 'error' || !job.result) throw new Error(job.error ?? 'Autopilot failed')
-      const r = job.result
+      const job = await api.autopilot(agent.id, { agent: start.agent!, base: draft, scenarios: start.scenarios, goal: start.summary ?? '' })
+      const r = await waitForJob(job, (m) => setBusyFor('copilot', `Autopilot · ${m}`))
       const trail = r.rounds.map((x) => `round ${x.round}: ${x.passed}/${x.total}`).join(' → ')
       const next: Proposal = {
         ...start,
@@ -247,7 +243,8 @@ export default function App() {
     if (!agent) return
     setBusyFor('tests', `Simulating ${ids?.length ?? agent.scenarios.length} call(s) on v${agent.version}…`)
     try {
-      const run = await api.runTests(agent.id, { scenario_ids: ids })
+      const job = await api.runTests(agent.id, { scenario_ids: ids, trials })
+      const run = await waitForJob(job, (m) => setBusyFor('tests', m))
       setAgent({ ...agent, last_test_run: run })
     } catch (e) { notify((e as Error).message, true) } finally { setBusyFor('tests', null) }
   }
@@ -387,7 +384,7 @@ export default function App() {
             onAccept={acceptProposal} onReject={rejectProposal} onRunTests={verifyProposal} onAutopilot={runAutopilot} onGoToCalls={() => setTab('calls')} />}
           {tab === 'calls' && <Calls calls={calls} clusters={agent.issue_clusters ?? []} onRecluster={recluster} busy={busy.calls} onReview={review} onFix={fixIssues} onIssueStatus={issueStatus}
             onFocusNode={(n) => { setPreview(null); setSelected({ node: n }) }} />}
-          {tab === 'tests' && <Tests scenarios={agent.scenarios} lastRun={agent.last_test_run} busy={busy.tests} hasGuidelines={!!guidelines.trim()}
+          {tab === 'tests' && <Tests trials={trials} onTrials={setTrials} scenarios={agent.scenarios} lastRun={agent.last_test_run} busy={busy.tests} hasGuidelines={!!guidelines.trim()}
             onGenerate={generateScenarios} onRun={runTests}
             onDelete={async (id) => setAgent({ ...agent, scenarios: await api.deleteScenario(agent.id, id) })}
             onAdd={async (s) => setAgent({ ...agent, scenarios: await api.addScenarios(agent.id, [{ ...s, origin: 'manual' }]) })} />}

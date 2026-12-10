@@ -124,6 +124,9 @@ export type ScenarioResult = {
   path: string[]
   ended: string
   error?: string
+  pass_rate?: number
+  trials?: number
+  wins?: number
 }
 
 export type TestRun = {
@@ -132,6 +135,7 @@ export type TestRun = {
   target: string
   results: ScenarioResult[]
   baseline: ScenarioResult[] | null
+  trials?: number
 }
 
 export type JobEvent = { stage: string; message: string; round?: number; passed?: number; total?: number; failing?: string[] }

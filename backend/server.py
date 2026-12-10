@@ -384,10 +384,20 @@ class RunTests(BaseModel):
     config: Optional[dict] = None          # default: current version
     scenario_ids: Optional[list[str]] = None
     compare_with_current: bool = False     # also run on the current version (before/after)
+    trials: int = 1                        # runs per scenario (majority vote)
+    background: bool = False               # return a job that reports progress
 
 
 @app.post("/api/agents/{agent_id}/tests/run")
 async def run_tests(agent_id: str, body: RunTests):
+    if body.background:
+        _agent_or_404(agent_id)
+        get_llm()
+        return _job_view(_start_job("tests", lambda emit: _run_tests(agent_id, body, emit)))
+    return await _run_tests(agent_id, body)
+
+
+async def _run_tests(agent_id: str, body: RunTests, emit=None):
     agent = _agent_or_404(agent_id)
     llm = get_llm()
     scenarios = agent.get("scenarios", [])
@@ -400,17 +410,32 @@ async def run_tests(agent_id: str, body: RunTests):
     if errors:
         raise HTTPException(422, errors[0]["message"])
     guidelines = agent.get("guidelines", "")
-    jobs = [simulator.run_suite(llm, target, scenarios, guidelines)]
-    if body.compare_with_current and body.config:
-        jobs.append(simulator.run_suite(llm, _current(agent), scenarios, guidelines))
+    trials = max(1, min(body.trials, 5))
+    compare = body.compare_with_current and body.config
+    total = len(scenarios) * (2 if compare else 1)
+    done = 0
+
+    async def progress(r):
+        nonlocal done
+        done += 1
+        if emit:
+            await emit({"stage": "scenario", "message": f"{done}/{total} scenario(s) simulated"
+                        + (f" ({trials} runs each)" if trials > 1 else "") + f" · last: {r['name']} "
+                        + ("passed" if r["passed"] else "failed"), "done": done, "total": total})
+
+    jobs = [simulator.run_suite(llm, target, scenarios, guidelines, trials=trials, on_result=progress)]
+    if compare:
+        jobs.append(simulator.run_suite(llm, _current(agent), scenarios, guidelines, trials=trials, on_result=progress))
     results = await asyncio.gather(*jobs)
     run = {
         "id": new_id("run"), "created_at": now(),
         "target": "proposal" if body.config else f"v{agent['versions'][-1]['version']}",
         "results": results[0],
         "baseline": results[1] if len(results) > 1 else None,
+        "trials": trials,
     }
     if not body.config:
+        agent = store.get_agent(agent_id)  # re-read: the run can take a while
         agent["last_test_run"] = run
         store.save_agent(agent)
     return run
