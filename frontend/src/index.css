@@ -50,11 +50,11 @@ input:disabled, select:disabled, textarea:disabled { background: #f8fafc; color:
 .left { border-right: 1px solid var(--line); }
 .right { border-left: 1px solid var(--line); display: flex; flex-direction: column; overflow: hidden; }
 .center { position: relative; min-width: 0; display: flex; flex-direction: column; }
-.center > .react-flow { flex: 1; }
+.canvas-wrap { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.canvas-wrap > .react-flow { flex: 1; }
 .canvas-tools { position: absolute; top: 10px; left: 10px; z-index: 5; display: flex; gap: 6px; align-items: center; }
-.preview-bar { display: flex; align-items: center; gap: 12px; padding: 8px 12px; border-bottom: 1px solid var(--line); font-size: 13px; }
+.preview-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 8px 12px; border-bottom: 1px solid var(--line); font-size: 13px; }
 .preview-proposal { background: var(--primary-weak); } .preview-version { background: #fef9c3; }
-.preview-bar + .canvas-tools { top: 54px; }
 .legend { display: flex; gap: 6px; align-items: center; color: var(--muted); }
 .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-left: 6px; }
 .lg-added { background: var(--added); } .lg-changed { background: var(--changed); } .lg-removed { background: var(--removed); }

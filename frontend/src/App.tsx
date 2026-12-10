@@ -161,7 +161,7 @@ export default function App() {
 
   const verifyProposal = async () => {
     if (!agent || !proposal?.agent) return
-    setBusyFor('copilot', 'Running simulated calls on the proposal and on the current version…')
+    setBusyFor('copilot', `Simulating ${agent.scenarios.length + proposal.scenarios.length} scenario(s) on the proposal and on the current version, in parallel. This can take a minute…`)
     try {
       // Make sure the proposal's own scenarios are part of the suite.
       let scenarios = agent.scenarios
@@ -320,17 +320,19 @@ export default function App() {
               ) : <button className="btn btn-sm" onClick={() => setPreview(null)}>Back to editor</button>}
             </div>
           )}
-          <div className="canvas-tools">
-            {!readOnly && <button className="btn btn-sm" onClick={addNode}>+ Node</button>}
-            <button className="btn btn-sm btn-ghost" onClick={() => setLayoutKey((k) => k + 1)}>Auto layout</button>
-            {lint.some((l) => l.level === 'error') && !readOnly && <span className="badge badge-error">{lint.filter((l) => l.level === 'error').length} error(s)</span>}
+          <div className="canvas-wrap">
+            <div className="canvas-tools">
+              {!readOnly && <button className="btn btn-sm" onClick={addNode}>+ Node</button>}
+              <button className="btn btn-sm btn-ghost" onClick={() => setLayoutKey((k) => k + 1)}>Auto layout</button>
+              {lint.some((l) => l.level === 'error') && !readOnly && <span className="badge badge-error">{lint.filter((l) => l.level === 'error').length} error(s)</span>}
+            </div>
+            <ReactFlowProvider>
+              <Canvas key={preview ? `preview-${preview.label}` : 'edit'} config={canvasConfig} positions={agent.positions} readOnly={readOnly} diff={preview?.diff}
+                activeNode={showCall ? call.node : null} visited={showCall ? call.visited : []}
+                issueCounts={preview ? {} : issueCounts} lint={readOnly ? [] : lint} selected={selected} onSelect={setSelected}
+                onPositions={onPositions} onConnect={connect} onDeleteNode={deleteNode} onDeleteEdge={deleteEdge} layoutKey={layoutKey} />
+            </ReactFlowProvider>
           </div>
-          <ReactFlowProvider>
-            <Canvas key={preview ? `preview-${preview.label}` : 'edit'} config={canvasConfig} positions={agent.positions} readOnly={readOnly} diff={preview?.diff}
-              activeNode={showCall ? call.node : null} visited={showCall ? call.visited : []}
-              issueCounts={preview ? {} : issueCounts} lint={readOnly ? [] : lint} selected={selected} onSelect={setSelected}
-              onPositions={onPositions} onConnect={connect} onDeleteNode={deleteNode} onDeleteEdge={deleteEdge} layoutKey={layoutKey} />
-          </ReactFlowProvider>
           {showCall && <CallPanel call={call} onClose={() => setShowCall(false)} />}
         </section>
 
