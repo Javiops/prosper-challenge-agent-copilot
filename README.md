@@ -9,6 +9,8 @@ Voice AI for healthcare scheduling. An agent is a **graph of nodes** (Pipecat Fl
 browser mic  ->  ElevenLabs STT  ->  OpenAI LLM (Pipecat Flows graph)  ->  ElevenLabs TTS  ->  browser
 ```
 
+![Calls grouped by root cause](docs/screenshots/2-causes.png)
+
 ## Quickstart
 
 Requires **Python 3.11+**, [**uv**](https://docs.astral.sh/uv/getting-started/installation/) and **Node 20+**.
@@ -33,11 +35,14 @@ For UI development with hot reload run `make dev-api` and `make dev-ui` (Vite on
 
 ## A 3-minute tour
 
-1. **Calls → Detect issues.** The Copilot reviews the 8 calls against the client's guidelines. It finds things like a chest-pain caller who got booked for Tuesday, a caller who asked for a human and got stuck in a loop, the wrong "Maria Lopez" rescheduled because date of birth was never asked, dosing advice given to a patient. Each issue has severity, a quote from the transcript, the guideline it breaks and the **node where it happened**, and the canvas shows a ⚠ count on those nodes.
-2. **Fix with Copilot** on an issue (or select several and fix them together). The Copilot explains the root cause and proposes a change. The canvas switches to a **diff view** (green added, amber changed, red removed) and the inspector shows the proposed node contents, read-only.
-3. **Verify with simulated calls.** The Copilot has turned the production call into a **regression scenario**; it runs the whole test suite on the proposal *and* on the current version and shows the result side by side (e.g. "4/4 passing (current version: 2/4)"), with *fixed* / *regressed* tags per scenario.
+1. **Calls → Review calls.** The Copilot reviews the 8 calls against the client's guidelines. It finds things like a chest-pain caller who got booked for Tuesday, a caller who asked for a human and got stuck in a loop, the wrong "Maria Lopez" rescheduled because date of birth was never asked, dosing advice given to a patient. Each issue has severity, a quote from the transcript, the guideline it breaks and the **node where it happened**, and the canvas shows a ⚠ count on those nodes. The **Causes** view then groups the issues by root cause ("no emergency escalation path: 5 calls"), so one fix covers every call it explains.
+2. **Fix this cause** (or *Fix with Copilot* on a single issue). The Copilot explains the root cause and proposes a change. The canvas switches to a **diff view** (green added, amber changed, red removed) and the inspector shows the proposed node contents, read-only.
+3. **Verify with simulated calls.** The Copilot has turned the production call into a **regression scenario**; it runs the whole test suite on the proposal *and* on the current version and shows the result side by side (e.g. "4/4 passing (current version: 2/4)"), with *now passes* / *now fails* tags per scenario. If some still fail, **⟳ Autopilot** loops on its own: simulate, collect the failures, revise the proposal, up to 3 rounds, and keeps the best round.
+
+   ![A Copilot proposal as a diff, verified with simulated calls](docs/screenshots/3-proposal-diff.png)
+
 4. **Accept** creates a new version (like a commit, labelled `copilot`), adds the scenarios to the suite and marks the issues as fixed in that version.
-5. **☎ Test call** to talk to it. The node you're in lights up on the canvas while you talk; when you hang up the call is saved under Calls, ready to be reviewed like any production call.
+5. **☎ Test call** to talk to it. The node you're in lights up on the canvas while you talk; when you hang up the call is saved under Calls, ready to be reviewed like any production call. The panel shows the agent's reply latency per turn, and the call keeps the full latency list.
 
 You can also chat with the Copilot ("add a transfer to the front desk", "what in the guidelines isn't covered yet?"), or create a **New agent** from pasted guidelines and let it build the first version.
 
@@ -76,12 +81,18 @@ Coding assistants work because they can read the code, change it, and check the 
 - **Human in the loop by default.** Nothing changes the agent without *Accept*; every accepted change is a labelled version and can be restored.
 - **The simulator follows the runtime's rules.** `copilot/simulator.py` runs the graph the way Pipecat Flows does: persona as the system instruction, node task messages appended when a node is entered, edges as the only tools, context accumulated across nodes. That way a passing scenario means something for real calls. The agent side uses the agent's own model; the caller and the judge use separate prompts and models (`CALLER_MODEL`, `COPILOT_MODEL`).
 - **Evidence-grounded reviews.** Issues must quote the transcript and name the guideline and node, which keeps the reviewer honest and makes fixes targeted.
+- **Tests that tolerate LLM noise.** A single simulated call can pass or fail by chance. *Runs per scenario = 3* runs each scenario three times and passes it on a majority (with the pass rate shown as 2/3), so a before/after flip means something. Test runs are background jobs with live progress.
+
+  ![Tests with three runs per scenario](docs/screenshots/4-tests.png)
+- **Fix causes, not symptoms.** Issues are clustered by root cause with an LLM pass (`reviewer.cluster_issues`); clusters are ranked by severity and number of calls, and fixing one sends the Copilot the representative evidence from every call in it.
+- **Latency is a product metric.** Voice agents feel broken above ~1.5 s. The runtime measures caller-stopped → agent-started per turn (Pipecat's `UserBotLatencyObserver`), shows it live and saves it with the call. The default agent model is `gpt-4.1-mini` for a fast first token; the speech-to-text language can be pinned when auto-detect garbles names.
 - **One provider, swappable.** All model calls go through a small interface (`copilot/llm.py`), so tests run with a scripted fake and another provider is a single class.
 
 ### What I'd build next
 
-- Run detection continuously on production traffic, and **cluster issues across calls** (same root cause → one fix), with frequency and impact to prioritise.
-- Make the test suite statistical: run each scenario N times, track pass rate per version, and block a version that regresses.
+- Run detection continuously on production traffic instead of on demand, and alert when a new root cause appears.
+- Track pass rate per version over time and block a version that regresses; cache simulated calls to make the suite cheaper.
+- Cut transition latency: a node change costs an extra LLM round trip (tool call, then the reply). Pre-filling the next node's first sentence or streaming a short filler would hide it.
 - Agent-level metrics per version (booking rate, transfers, call length) to show whether a fix moved the needle in production, not just in simulation.
 - Let the Copilot call tools such as availability lookups or the EHR in simulation, using mocked backends per client.
 - Stream Copilot responses, and support partial accepts (per node) of a proposal.
@@ -112,4 +123,4 @@ Coding assistants work because they can read the code, change it, and check the 
 | `CALLER_MODEL` | `gpt-4.1-mini` | simulated callers |
 | `PORT` | `7860` | Studio server |
 
-The editor works without keys; the Copilot and test calls tell you which key is missing.
+The screenshots were taken with a scripted LLM (the same fake the tests use), so their content is illustrative; real runs use the models above. The editor works without keys; the Copilot and test calls tell you which key is missing.
