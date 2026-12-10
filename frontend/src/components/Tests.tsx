@@ -91,7 +91,7 @@ export default function Tests(p: Props) {
         <button className="btn btn-primary btn-sm" disabled={!!p.busy || !p.scenarios.length} onClick={() => p.onRun()}>Run all ({p.scenarios.length})</button>
         <button className="btn btn-sm" disabled={!!p.busy || !p.hasGuidelines} onClick={p.onGenerate} title={p.hasGuidelines ? '' : 'Add guidelines in Agent settings first'}>Generate from guidelines</button>
         <button className="btn btn-sm btn-ghost" onClick={() => setAdding((a) => !a)}>+ Write one</button>
-        <button className="btn btn-sm btn-ghost" disabled={reviewing || p.scenarios.length < 2} onClick={reviewSuite} title="Find duplicate, contradictory or untestable scenarios">{reviewing ? <><Spinner /> Checking…</> : 'Check suite'}</button>
+        <button className="btn btn-sm btn-ghost" disabled={reviewing || p.scenarios.length < 2} onClick={reviewSuite} title="Find duplicate, contradictory, untestable or over-constrained scenarios">{reviewing ? <><Spinner /> Checking…</> : 'Check suite'}</button>
         <label className="small muted trials" title="LLM conversations vary: with 3 runs a scenario passes on a majority (slower, steadier)">
           Runs per scenario
           <select value={p.trials} onChange={(e) => p.onTrials(Number(e.target.value))}>
@@ -112,7 +112,7 @@ export default function Tests(p: Props) {
       {findings && (
         <div className="card suite-review">
           <div className="card-head"><strong>Suite check</strong><span className="spacer" /><button className="btn btn-sm btn-ghost" onClick={() => setFindings(null)}>✕</button></div>
-          {findings.length === 0 ? <div className="small ok">No duplicate, contradictory or untestable scenarios found.</div> : (
+          {findings.length === 0 ? <div className="small ok">No duplicate, contradictory, untestable or over-constrained scenarios found.</div> : (
             <ul className="findings">
               {findings.map((f, i) => (
                 <li key={i}>

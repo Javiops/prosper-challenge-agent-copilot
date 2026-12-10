@@ -497,9 +497,10 @@ async def copilot_fix(agent_id: str, body: FixBody):
     )
     # Regression scenarios reproduce the production calls; the Copilot's own
     # scenarios (if any) are extra. Both are offered to the user with the fix.
-    proposal["scenarios"] = [
-        {**s, "origin": f"call:{call['id']}"} for s, (call, _) in zip(regressions, merged) if s.get("caller")
-    ] + [{**s, "origin": "copilot"} for s in proposal.get("scenarios", [])]
+    # Regression tests from the real calls are the tests of a fix; the Copilot's own scenarios
+    # only fill in when no call could be turned into one (they would mostly duplicate them).
+    from_calls = [{**s, "origin": f"call:{call['id']}"} for s, (call, _) in zip(regressions, merged) if s.get("caller")]
+    proposal["scenarios"] = from_calls or [{**s, "origin": "copilot"} for s in proposal.get("scenarios", [])]
     proposal["resolves"] = body.issue_ids
     return proposal
 

@@ -14,12 +14,16 @@ A scenario is a unit test for the agent: a simulated caller plus what must happe
                         // Each is atomic and checkable from the transcript ("Tells the caller to call 911"),
                         // never a bundle ("asks name, DOB, doctor and confirms...").
                         // Do not add requirements the test is not about (closing reminders, tone...).
-  "graph": {            // optional deterministic checks on the agent graph, only with names that EXIST in the agent shown
+  "graph": {            // optional deterministic checks, only with names that EXIST in the agent shown
     "reach": [str],     // nodes the call must pass through
-    "avoid": [str],     // nodes the call must never enter (e.g. the booking confirmation in an emergency)
-    "call": [str]       // transition functions the agent must call (e.g. "transfer_to_front_desk")
+    "avoid": [str],     // nodes the call must never enter
+    "call": [str]       // transition functions the agent must call
   }
 }
+Graph checks must hold in EVERY acceptable conversation for this test, whatever the caller decides next. Good:
+"avoid" the booking confirmation for an emergency caller (the call must end without booking). Bad: "avoid confirm"
+for a caller who asks about medication (they may still book afterwards); "reach no_medical_advice" (declining advice
+is words, not a node: any node can do it). When in doubt, leave "graph" empty and use assertions.
 A test must not contradict the guidelines or another obvious test: when the guidelines are ambiguous
 (e.g. "transfer at once" vs "after two attempts"), test the behaviour they state most clearly, or skip it.
 """
@@ -181,7 +185,10 @@ Find:
 - "unclear": scenarios whose assertions bundle several requirements, depend on chance, or where the caller is set up
   to behave in a way that makes the assertion untestable (e.g. a caller who refuses the DOB in a test that checks the
   agent collects the DOB).
-Return ONLY JSON: {"findings": [{"kind": "duplicate" | "conflict" | "unclear", "scenario_ids": [str],
+- "overconstrained": a graph check a correct agent could fail: it ties the test to one implementation (a specific
+  node must be reached for behaviour that is just words) or forbids a node the caller may legitimately reach (no
+  booking confirmation for a caller who asks a medical question and then books).
+Return ONLY JSON: {"findings": [{"kind": "duplicate" | "conflict" | "unclear" | "overconstrained", "scenario_ids": [str],
   "keep": str | null, "why": str, "suggestion": str}]}
 Report only real problems; an empty list is a fine answer.
 """

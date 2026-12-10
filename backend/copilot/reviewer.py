@@ -83,6 +83,7 @@ async def review_suite(llm: LLM, scenarios: list[dict], guidelines: str) -> list
         return []
     listing = "\n\n".join(
         f"[{s['id']}] {s['name']}\nCaller: {s['caller']}\nAssertions: " + " | ".join(normalize(s)["assertions"])
+        + (f"\nGraph checks: {json.dumps(normalize(s)['graph'])}" if normalize(s)["graph"] else "")
         for s in scenarios
     )
     out = await llm.complete_json([
@@ -93,7 +94,7 @@ async def review_suite(llm: LLM, scenarios: list[dict], guidelines: str) -> list
     findings = []
     for f in out.get("findings") or []:
         ids = [i for i in f.get("scenario_ids") or [] if i in known]
-        if ids and f.get("kind") in ("duplicate", "conflict", "unclear"):
+        if ids and f.get("kind") in ("duplicate", "conflict", "unclear", "overconstrained"):
             findings.append({"kind": f["kind"], "scenario_ids": ids, "keep": f.get("keep") if f.get("keep") in known else None,
                              "why": f.get("why", ""), "suggestion": f.get("suggestion", "")})
     return findings

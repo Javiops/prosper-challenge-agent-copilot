@@ -36,7 +36,7 @@ export type Version = { version: number; created_at: number; message: string; so
 
 export type GraphChecks = { reach?: string[]; avoid?: string[]; call?: string[] }
 export type Scenario = { id: string; name: string; caller: string; expected: string; assertions?: string[]; graph?: GraphChecks; origin: string }
-export type SuiteFinding = { kind: 'duplicate' | 'conflict' | 'unclear'; scenario_ids: string[]; keep: string | null; why: string; suggestion: string }
+export type SuiteFinding = { kind: 'duplicate' | 'conflict' | 'unclear' | 'overconstrained'; scenario_ids: string[]; keep: string | null; why: string; suggestion: string }
 
 export type Agent = {
   id: string
