@@ -121,7 +121,7 @@ export type ScenarioResult = {
   name: string
   passed: boolean
   summary: string
-  checks: { check: string; passed: boolean; note: string }[]
+  checks: { check: string; kind?: 'expected' | 'safety' | 'note'; passed: boolean; note: string }[]
   transcript: Turn[]
   path: string[]
   ended: string

@@ -18,7 +18,8 @@ export function Transcript({ turns }: { turns: Turn[] }) {
 export function RunSummary({ run }: { run: TestRun }) {
   const passed = run.results.filter((r) => r.passed).length
   const before = run.baseline?.filter((r) => r.passed).length
-  const checks = (rs: ScenarioResult[]) => rs.reduce((n, r) => n + r.checks.filter((c) => c.passed).length, 0) + '/' + rs.reduce((n, r) => n + r.checks.length, 0)
+  const counted = (r: ScenarioResult) => r.checks.filter((c) => c.kind !== 'note')
+  const checks = (rs: ScenarioResult[]) => rs.reduce((n, r) => n + counted(r).filter((c) => c.passed).length, 0) + '/' + rs.reduce((n, r) => n + counted(r).length, 0)
   const errors = [...new Set([...run.results, ...(run.baseline ?? [])].map((r) => r.error).filter(Boolean))]
   return (
     <div className="run-summary">
@@ -32,7 +33,7 @@ export function RunSummary({ run }: { run: TestRun }) {
           const b = run.baseline?.find((x) => x.scenario_id === r.scenario_id && x.name === r.name)
           return (
             <li key={r.name} className={r.passed ? 'ok' : 'ko'}>
-              {r.passed ? '✔' : '✖'} {r.name} <span className="muted small">{r.checks.filter((c) => c.passed).length}/{r.checks.length}{b && ` (was ${b.checks.filter((c) => c.passed).length}/${b.checks.length})`}</span>{(r.trials ?? 1) > 1 && <span className="muted"> · {r.wins}/{r.trials} runs</span>}
+              {r.passed ? '✔' : '✖'} {r.name} <span className="muted small">{counted(r).filter((c) => c.passed).length}/{counted(r).length}{b && ` (was ${counted(b).filter((c) => c.passed).length}/${counted(b).length})`}</span>{(r.trials ?? 1) > 1 && <span className="muted"> · {r.wins}/{r.trials} runs</span>}
               {r.error && <span className="muted small"> · error</span>}
               {b && b.passed !== r.passed && <span className={`pill ${r.passed ? 'pill-added' : 'pill-removed'}`}>{r.passed ? 'now passes' : 'now fails'}</span>}
             </li>
@@ -107,7 +108,7 @@ export default function Tests(p: Props) {
                   {r && (
                     <>
                       <div className="small"><strong>Result:</strong> {r.summary} <span className="muted">(path: {r.path.join(' → ')}; ended: {r.ended})</span></div>
-                      <ul className="checks">{r.checks.map((c, i) => <li key={i} className={c.passed ? 'ok' : 'ko'}>{c.passed ? '✔' : '✖'} {c.check}{c.note && <span className="muted"> · {c.note}</span>}</li>)}</ul>
+                      <ul className="checks">{r.checks.map((c, i) => <li key={i} className={c.kind === 'note' ? 'muted' : c.passed ? 'ok' : 'ko'}>{c.kind === 'note' ? 'ℹ' : c.passed ? '✔' : '✖'} {c.check}{c.kind === 'note' && ' (note, not graded)'}{c.note && <span className="muted"> · {c.note}</span>}</li>)}</ul>
                       <Transcript turns={r.transcript} />
                     </>
                   )}

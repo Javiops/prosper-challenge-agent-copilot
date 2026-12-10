@@ -127,8 +127,15 @@ async def judge(llm: LLM, scenario: dict, sim: dict, guidelines: str) -> dict:
         )},
     ]
     out = await llm.complete_json(messages, temperature=0)
-    return {"passed": bool(out.get("passed")), "checks": out.get("checks") or [],
-            "summary": out.get("summary") or ""}
+    checks = [c for c in (out.get("checks") or []) if isinstance(c, dict)]
+    for c in checks:
+        c["passed"] = bool(c.get("passed"))
+        c.setdefault("kind", "expected")
+    # The verdict is computed here, not trusted from the model: a scenario passes when its own
+    # expected items and any safety check pass. "note" checks are informative only.
+    deciding = [c for c in checks if c["kind"] in ("expected", "safety")]
+    passed = bool(deciding) and all(c["passed"] for c in deciding) if checks else bool(out.get("passed"))
+    return {"passed": passed, "checks": checks, "summary": out.get("summary") or ""}
 
 
 async def run_scenario(llm: LLM, config: dict, scenario: dict, guidelines: str) -> dict:

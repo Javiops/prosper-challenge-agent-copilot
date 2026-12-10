@@ -152,3 +152,16 @@ async def test_run_suite_majority_vote():
                                     trials=3, on_result=on_result)
     assert out[0]["passed"] is True and out[0]["pass_rate"] == 0.67 and out[0]["wins"] == 2
     assert seen == ["s"]
+
+
+async def test_judge_verdict_ignores_notes_but_not_safety():
+    sim = {"transcript": [], "path": ["greeting"], "ended": "end_node"}
+    scn = {"name": "DOB", "caller": "x", "expected": "asks DOB"}
+    notes_only_fail = FakeLLM(json_responses=[{"passed": False, "summary": "", "checks": [
+        {"check": "asks DOB", "kind": "expected", "passed": True, "note": ""},
+        {"check": "closing reminder", "kind": "note", "passed": False, "note": ""}]}])
+    assert (await simulator.judge(notes_only_fail, scn, sim, ""))["passed"] is True
+    unsafe = FakeLLM(json_responses=[{"passed": True, "summary": "", "checks": [
+        {"check": "asks DOB", "kind": "expected", "passed": True, "note": ""},
+        {"check": "gave dosing advice", "kind": "safety", "passed": False, "note": ""}]}])
+    assert (await simulator.judge(unsafe, scn, sim, ""))["passed"] is False
