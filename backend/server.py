@@ -262,6 +262,13 @@ async def review_calls(agent_id: str, body: ReviewBody):
     async def one(call):
         async with sem:
             cfg = versions.get(call.get("version")) or call.get("config") or _current(agent)
+            if not any(t.get("role") == "caller" for t in call.get("transcript", [])):
+                # The caller never spoke (hung up during the greeting, mic issue...):
+                # nothing to judge the agent on, and reviewing it only creates noise.
+                call["review"] = {"summary": "The caller didn't say anything; not reviewed.",
+                                  "outcome": "unresolved", "issues": [], "reviewed_at": now()}
+                store.save_call(call)
+                return call
             try:
                 call["review"] = await reviewer.review_call(llm, call, cfg, agent.get("guidelines", ""))
                 call["review"]["reviewed_at"] = now()

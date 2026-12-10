@@ -86,3 +86,14 @@ def test_copilot_without_key(client, monkeypatch):
     server.set_llm(None)
     r = client.post("/api/agents/agt_bayview/copilot/chat", json={"instruction": "hi"})
     assert r.status_code == 400 and "OPENAI_API_KEY" in r.json()["detail"]
+
+
+def test_calls_without_caller_turns_are_not_reviewed(client):
+    server.store.save_call({"agent_id": "agt_bayview", "version": 1, "source": "test_call",
+                            "transcript": [{"role": "agent", "text": "Hello!", "node": "greeting"}]})
+    llm = FakeLLM(json_fn=lambda m: {"summary": "s", "outcome": "resolved", "issues": []})
+    server.set_llm(llm)
+    calls = client.post("/api/agents/agt_bayview/calls/review", json={}).json()
+    silent = [c for c in calls if c["source"] == "test_call"][0]
+    assert silent["review"]["issues"] == [] and "didn't say anything" in silent["review"]["summary"]
+    assert len(llm.json_calls) == 8  # only the seeded calls hit the LLM
