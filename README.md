@@ -1,42 +1,115 @@
-# Prosper Challenge — Agent Composer
+# Prosper Challenge — Agent Studio + Agent Copilot
 
-Voice AI for healthcare scheduling. An agent is a **graph of nodes** (Pipecat Flows), defined declaratively as JSON and compiled into a runnable voice pipeline.
+Voice AI for healthcare scheduling. An agent is a **graph of nodes** (Pipecat Flows), defined declaratively as JSON and compiled into a runnable voice pipeline. This repo adds:
 
-- **Phase 1** — a UI to edit the node graph and place a test call.
-- **Phase 2** — an AI Composer that generates and iterates on agents from natural language.
+- **Phase 1 — Agent Studio:** a visual editor for the node graph, with a **test call** button that talks to the agent open in the editor (even unsaved), highlights the live node on the canvas, and records the call.
+- **Phase 2 — Agent Copilot:** an AI assistant inside the Studio that **builds agents from a client's guidelines**, **detects issues in calls**, **proposes fixes as reviewable diffs**, and **verifies them with simulated calls before they ship**.
 
 ```
-browser mic  ->  ElevenLabs STT  ->  OpenAI LLM  ->  ElevenLabs TTS  ->  browser
+browser mic  ->  ElevenLabs STT  ->  OpenAI LLM (Pipecat Flows graph)  ->  ElevenLabs TTS  ->  browser
 ```
-
-Pipecat's dev runner ships a **prebuilt browser client**, so the test-call UI comes for free — no frontend code to write yet.
 
 ## Quickstart
 
-Requires **Python 3.11+** and [**uv**](https://docs.astral.sh/uv/getting-started/installation/) (uv will fetch a matching Python for you if needed). Run from the repo root:
+Requires **Python 3.11+**, [**uv**](https://docs.astral.sh/uv/getting-started/installation/) and **Node 20+**.
 
 ```bash
-make install   # uv sync — creates backend/.venv and installs from uv.lock
-make run       # uv run python bot.py
+cp backend/.env.example backend/.env    # then fill in OPENAI_API_KEY and ELEVENLABS_API_KEY
+make install                            # uv sync + npm install
+make run                                # builds the UI and serves the Studio
 ```
 
-Open the URL it prints (default `http://localhost:7860/client`), click **Connect**, allow mic access, and talk to the agent. `Ctrl+C` to stop. (`make help` lists all targets.)
+Open **http://localhost:7860**. The Studio starts with a demo agent (a family clinic's scheduler) and eight mocked production calls with problems for the Copilot to find.
 
-Prefer raw `uv`? The same commands without `make`:
+Without `make` (e.g. on Windows):
 
 ```bash
-uv sync --directory backend            # install dependencies
-uv run --directory backend python bot.py   # run the agent
-```\
-\
-Remember to update the `.env` file accordingly.
+uv sync --directory backend
+cd frontend && npm install && npm run build && cd ..
+uv run --directory backend python server.py
+```
+
+For UI development with hot reload run `make dev-api` and `make dev-ui` (Vite on :5173, proxying `/api` to :7860). `make test` runs the backend tests (no keys or network needed). The original standalone bot still works with `make bot`.
+
+## A 3-minute tour
+
+1. **Calls → Detect issues.** The Copilot reviews the 8 calls against the client's guidelines. It finds things like a chest-pain caller who got booked for Tuesday, a caller who asked for a human and got stuck in a loop, the wrong "Maria Lopez" rescheduled because date of birth was never asked, dosing advice given to a patient. Each issue has severity, a quote from the transcript, the guideline it breaks and the **node where it happened**, and the canvas shows a ⚠ count on those nodes.
+2. **Fix with Copilot** on an issue (or select several and fix them together). The Copilot explains the root cause and proposes a change. The canvas switches to a **diff view** (green added, amber changed, red removed) and the inspector shows the proposed node contents, read-only.
+3. **Verify with simulated calls.** The Copilot has turned the production call into a **regression scenario**; it runs the whole test suite on the proposal *and* on the current version and shows the result side by side (e.g. "4/4 passing (current version: 2/4)"), with *fixed* / *regressed* tags per scenario.
+4. **Accept** creates a new version (like a commit, labelled `copilot`), adds the scenarios to the suite and marks the issues as fixed in that version.
+5. **☎ Test call** to talk to it. The node you're in lights up on the canvas while you talk; when you hang up the call is saved under Calls, ready to be reviewed like any production call.
+
+You can also chat with the Copilot ("add a transfer to the front desk", "what in the guidelines isn't covered yet?"), or create a **New agent** from pasted guidelines and let it build the first version.
+
+## Phase 1 — the editor
+
+- **Canvas** (React Flow): drag nodes, connect two nodes to create a transition, select and press Delete to remove, auto-layout. Nodes show start/end, a summary of their instructions, lint warnings and open-issue counts.
+- **Inspector**: agent settings (persona, start node, LLM model, voice, client guidelines) and, for a node, its task instructions, persona override, end flag and its transitions: function name, target, *when to take it*, and the fields collected on it (type, description, enum options, required). Renaming a node updates every reference.
+- **Lint** (`backend/agent_builder/validation.py`), shared by the editor, the builder and the Copilot. Errors block saving and calling: unknown targets, duplicate names, required fields not defined. Warnings point at graph smells: unreachable nodes, dead ends, missing instructions, no reachable end node.
+- **Versions**: every save is a version with a message; restore or compare any version on the canvas. Calls remember the version they ran on, so issues are reviewed against the graph that produced them.
+- **Test calls** go through `/api/offer` (SmallWebRTC) on the Studio server, which runs the same `bot.run_bot` as the original bot. The editor sends the current draft with the offer, so you can call before saving. Node changes are streamed to the browser as RTVI server messages.
+
+The JSON format is unchanged (`backend/agent_builder/schema.py`). The builder gained one hook (`on_transition`) so the runtime can observe where the conversation is.
+
+## Phase 2 — the Copilot
+
+### The idea: treat an agent like code
+
+| Software                   | Voice agent                                       |
+| -------------------------- | ------------------------------------------------- |
+| Spec / requirements        | The client's guidelines                           |
+| Code                       | The agent graph (JSON)                            |
+| Linter                     | Graph lint (unreachable nodes, dead ends…)         |
+| Unit tests                 | **Scenarios**: a simulated caller + expected behaviour |
+| Production logs, bug reports | Calls, and issues flagged by clients            |
+| Pull request               | A Copilot **proposal**: diff + rationale + tests  |
+| Commit                     | A version                                         |
+
+Coding assistants work because they can read the code, change it, and check the change with tests. The Copilot does the same for agents. Both manual workflows from the brief map onto that loop:
+
+- **Initial implementation**: guidelines → the Copilot drafts the graph *and* derives test scenarios from the same guidelines → simulate → fix what fails. It also lists the **open questions** where the guidelines are ambiguous, so the deployment team knows what to ask the client.
+- **Production iteration**: calls → **automatic detection** (each call reviewed against the guidelines, issues attributed to a node, client flags treated as confirmed) → hotspots per node → *Fix* → the flagged call becomes a **regression scenario** → the fix is verified against the whole suite, before and after → accept as a new version. Over time the suite grows from real failures, so a fix to one problem can't silently break another.
+
+### Design choices
+
+- **Full agent out, structural diff in.** The Copilot returns the complete new agent JSON rather than edit operations. That is far more reliable for an LLM. The server computes a node- and edge-level diff (`copilot/diff.py`) and the UI shows exactly that, so unintended changes are visible. Invalid output goes back to the model with the lint errors (up to 2 repair rounds) before the user sees anything.
+- **Human in the loop by default.** Nothing changes the agent without *Accept*; every accepted change is a labelled version and can be restored.
+- **The simulator follows the runtime's rules.** `copilot/simulator.py` runs the graph the way Pipecat Flows does: persona as the system instruction, node task messages appended when a node is entered, edges as the only tools, context accumulated across nodes. That way a passing scenario means something for real calls. The agent side uses the agent's own model; the caller and the judge use separate prompts and models (`CALLER_MODEL`, `COPILOT_MODEL`).
+- **Evidence-grounded reviews.** Issues must quote the transcript and name the guideline and node, which keeps the reviewer honest and makes fixes targeted.
+- **One provider, swappable.** All model calls go through a small interface (`copilot/llm.py`), so tests run with a scripted fake and another provider is a single class.
+
+### What I'd build next
+
+- Run detection continuously on production traffic, and **cluster issues across calls** (same root cause → one fix), with frequency and impact to prioritise.
+- Make the test suite statistical: run each scenario N times, track pass rate per version, and block a version that regresses.
+- Agent-level metrics per version (booking rate, transfers, call length) to show whether a fix moved the needle in production, not just in simulation.
+- Let the Copilot call tools such as availability lookups or the EHR in simulation, using mocked backends per client.
+- Stream Copilot responses, and support partial accepts (per node) of a proposal.
+- Auth, multi-tenant storage (the JSON file store is deliberately simple), and audit trails for healthcare compliance.
 
 ## Layout
 
 | Path | Responsibility |
 | --- | --- |
-| `backend/bot.py` | The voice pipeline (WebRTC + ElevenLabs STT/TTS + OpenAI LLM). Loads an agent JSON via `AgentBuilder` and runs it. No graph logic lives here. |
-| `backend/agent_builder/` | All agent-building code. `schema.py` = the declarative `AgentConfig` / `Node` / `Edge` contract; `builder.py` = `AgentBuilder`, which loads + validates the JSON and compiles it into a Pipecat Flows graph. |
-| `backend/example_flow.json` | The example agent **as data** — a clinic scheduler. The artifact the Phase 2 Composer generates/edits. |
+| `backend/bot.py` | The voice pipeline (WebRTC + ElevenLabs STT/TTS + OpenAI LLM). `run_bot` now reports node transitions to the client and returns the transcript and path when the call ends. |
+| `backend/agent_builder/` | `schema.py` (JSON contract), `builder.py` (JSON → Pipecat Flows), `validation.py` (lint). |
+| `backend/server.py` | Studio API: agents and versions, calls and issues, scenarios and test runs, Copilot endpoints, WebRTC offer for test calls, and serving the built UI. |
+| `backend/store.py` | JSON-file storage in `backend/data/` (git-ignored), seeded from `backend/seed/` on first run. Delete `backend/data/` to reset the demo. |
+| `backend/copilot/` | `prompts.py`, `author.py` (build/edit proposals with repair loop), `reviewer.py` (call review, regression scenarios, fixes), `simulator.py` (simulated calls + judge), `diff.py`, `llm.py`. |
+| `backend/seed/` | Demo agent "Bayview Scheduler" with client guidelines, 3 starter scenarios and 8 mocked production calls (some with client flags). |
+| `backend/tests/` | Tests for lint, builder hook, diff, repair loop, simulator, reviewer, call transcript and the API loop review → fix → test → accept. |
+| `frontend/` | React + TypeScript + Vite. React Flow canvas, inspector, Copilot chat, Calls & issues, Tests, History, test-call panel (`@pipecat-ai/client-js` + SmallWebRTC transport). |
 
-To run a different agent, point `AGENT_FLOW` in `bot.py` at another JSON file.
+## Configuration
+
+`backend/.env`:
+
+| Variable | Default | Used for |
+| --- | --- | --- |
+| `OPENAI_API_KEY` | — | Copilot and the agent's LLM |
+| `ELEVENLABS_API_KEY` | — | STT/TTS in test calls |
+| `COPILOT_MODEL` | `gpt-4.1` | authoring, reviewing, judging |
+| `CALLER_MODEL` | `gpt-4.1-mini` | simulated callers |
+| `PORT` | `7860` | Studio server |
+
+The editor works without keys; the Copilot and test calls tell you which key is missing.
