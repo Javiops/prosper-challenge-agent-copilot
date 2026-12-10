@@ -1,0 +1,66 @@
+{
+  "id": "call_0007",
+  "caller": "James Carter",
+  "duration_secs": 65,
+  "transcript": [
+    {
+      "role": "agent",
+      "text": "Hi, thanks for calling Bayview Family Medicine, I'm the scheduling assistant. Would you like to book, reschedule, or cancel an appointment?",
+      "node": "greeting"
+    },
+    {
+      "role": "caller",
+      "text": "Hi, I'd like to book an annual physical."
+    },
+    {
+      "role": "agent",
+      "text": "Sure. Can I have your full name?",
+      "node": "identify_patient"
+    },
+    {
+      "role": "caller",
+      "text": "James Carter."
+    },
+    {
+      "role": "agent",
+      "text": "Thanks, James. And the reason for the visit is your annual physical, correct?",
+      "node": "identify_patient"
+    },
+    {
+      "role": "caller",
+      "text": "Yes."
+    },
+    {
+      "role": "agent",
+      "text": "I have Tuesday at 10 AM with Dr. Patel or Thursday at 2 PM with Dr. Romero. Which one works best?",
+      "node": "offer_times"
+    },
+    {
+      "role": "caller",
+      "text": "Tuesday at 10 is perfect, Dr. Patel is my doctor anyway."
+    },
+    {
+      "role": "agent",
+      "text": "Perfect, James, you're booked for your annual physical on Tuesday at 10 AM with Dr. Patel. Thanks for calling, goodbye!",
+      "node": "confirm"
+    }
+  ],
+  "path": [
+    {
+      "node": "greeting"
+    },
+    {
+      "node": "identify_patient"
+    },
+    {
+      "node": "offer_times"
+    },
+    {
+      "node": "confirm"
+    }
+  ],
+  "agent_id": "agt_bayview",
+  "version": 1,
+  "source": "production",
+  "created_at": 1796025200.0
+}

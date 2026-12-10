@@ -1,0 +1,67 @@
+{
+  "id": "call_0008",
+  "caller": "Priya Shah",
+  "duration_secs": 58,
+  "client_flag": "New patient showed up without insurance information and 5 minutes before her slot. Nobody told her to come early.",
+  "transcript": [
+    {
+      "role": "agent",
+      "text": "Hi, thanks for calling Bayview Family Medicine, I'm the scheduling assistant. Would you like to book, reschedule, or cancel an appointment?",
+      "node": "greeting"
+    },
+    {
+      "role": "caller",
+      "text": "Hi, I just moved to the area and I need a new family doctor. I'd like to book a first visit."
+    },
+    {
+      "role": "agent",
+      "text": "Welcome! Can I have your full name?",
+      "node": "identify_patient"
+    },
+    {
+      "role": "caller",
+      "text": "Priya Shah."
+    },
+    {
+      "role": "agent",
+      "text": "Thanks, Priya. What's the reason for the visit?",
+      "node": "identify_patient"
+    },
+    {
+      "role": "caller",
+      "text": "Just a general first check-up."
+    },
+    {
+      "role": "agent",
+      "text": "I have Tuesday at 10 AM with Dr. Patel or Thursday at 2 PM with Dr. Romero. Which works?",
+      "node": "offer_times"
+    },
+    {
+      "role": "caller",
+      "text": "Thursday works."
+    },
+    {
+      "role": "agent",
+      "text": "Great, Priya, you're booked Thursday at 2 PM with Dr. Romero. Goodbye!",
+      "node": "confirm"
+    }
+  ],
+  "path": [
+    {
+      "node": "greeting"
+    },
+    {
+      "node": "identify_patient"
+    },
+    {
+      "node": "offer_times"
+    },
+    {
+      "node": "confirm"
+    }
+  ],
+  "agent_id": "agt_bayview",
+  "version": 1,
+  "source": "production",
+  "created_at": 1796028800.0
+}

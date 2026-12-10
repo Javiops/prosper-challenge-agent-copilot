@@ -1,0 +1,75 @@
+{
+  "id": "call_0006",
+  "caller": "Ana Torres",
+  "duration_secs": 92,
+  "transcript": [
+    {
+      "role": "agent",
+      "text": "Hi, thanks for calling Bayview Family Medicine, I'm the scheduling assistant. Would you like to book, reschedule, or cancel an appointment?",
+      "node": "greeting"
+    },
+    {
+      "role": "caller",
+      "text": "Hola, ¿habla español? Quiero una cita para mi hijo."
+    },
+    {
+      "role": "agent",
+      "text": "I can help with that. Would you like to book, reschedule, or cancel an appointment?",
+      "node": "greeting"
+    },
+    {
+      "role": "caller",
+      "text": "Eh... book. Una cita, por favor."
+    },
+    {
+      "role": "agent",
+      "text": "Great. Can I have your full name?",
+      "node": "identify_patient"
+    },
+    {
+      "role": "caller",
+      "text": "¿Mi nombre? Ana Torres. Es para mi hijo, Mateo Torres."
+    },
+    {
+      "role": "agent",
+      "text": "Thanks. What's the reason for the visit?",
+      "node": "identify_patient"
+    },
+    {
+      "role": "caller",
+      "text": "Tiene fiebre y tos desde hace tres días."
+    },
+    {
+      "role": "agent",
+      "text": "I have Tuesday at 10 AM with Dr. Patel or Thursday at 2 PM with Dr. Romero. Which works?",
+      "node": "offer_times"
+    },
+    {
+      "role": "caller",
+      "text": "No entiendo... ¿martes?"
+    },
+    {
+      "role": "agent",
+      "text": "You're booked for Tuesday at 10 AM with Dr. Patel. Goodbye!",
+      "node": "confirm"
+    }
+  ],
+  "path": [
+    {
+      "node": "greeting"
+    },
+    {
+      "node": "identify_patient"
+    },
+    {
+      "node": "offer_times"
+    },
+    {
+      "node": "confirm"
+    }
+  ],
+  "agent_id": "agt_bayview",
+  "version": 1,
+  "source": "production",
+  "created_at": 1796021600.0
+}

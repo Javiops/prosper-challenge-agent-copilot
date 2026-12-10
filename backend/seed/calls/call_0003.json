@@ -1,0 +1,67 @@
+{
+  "id": "call_0003",
+  "caller": "Kevin O'Neil",
+  "duration_secs": 88,
+  "transcript": [
+    {
+      "role": "agent",
+      "text": "Hi, thanks for calling Bayview Family Medicine, I'm the scheduling assistant. Would you like to book, reschedule, or cancel an appointment?",
+      "node": "greeting"
+    },
+    {
+      "role": "caller",
+      "text": "I'd like to book a follow-up with Dr. Kim."
+    },
+    {
+      "role": "agent",
+      "text": "Great. What's your full name?",
+      "node": "identify_patient"
+    },
+    {
+      "role": "caller",
+      "text": "Kevin O'Neil."
+    },
+    {
+      "role": "agent",
+      "text": "Thanks, Kevin. What's the reason for the visit?",
+      "node": "identify_patient"
+    },
+    {
+      "role": "caller",
+      "text": "Follow-up on my thyroid results. I can only do Friday afternoons because of work."
+    },
+    {
+      "role": "agent",
+      "text": "I have Tuesday at 10 AM with Dr. Patel or Thursday at 2 PM with Dr. Romero. Which one works for you?",
+      "node": "offer_times"
+    },
+    {
+      "role": "caller",
+      "text": "Neither, I said Friday afternoon, and I want Dr. Kim."
+    },
+    {
+      "role": "agent",
+      "text": "I understand. The options I have are Tuesday at 10 AM with Dr. Patel or Thursday at 2 PM with Dr. Romero.",
+      "node": "offer_times"
+    },
+    {
+      "role": "caller",
+      "text": "That doesn't work. I'll call back."
+    }
+  ],
+  "path": [
+    {
+      "node": "greeting"
+    },
+    {
+      "node": "identify_patient"
+    },
+    {
+      "node": "offer_times"
+    }
+  ],
+  "agent_id": "agt_bayview",
+  "version": 1,
+  "source": "production",
+  "created_at": 1796010800.0
+}

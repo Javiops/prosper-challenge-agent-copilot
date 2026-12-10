@@ -1,0 +1,65 @@
+{
+  "id": "call_0002",
+  "caller": "Gloria Mendes",
+  "duration_secs": 96,
+  "client_flag": "Patient called the front desk upset: she asked several times to talk to a person and the assistant kept asking for her name. She has a billing question.",
+  "transcript": [
+    {
+      "role": "agent",
+      "text": "Hi, thanks for calling Bayview Family Medicine, I'm the scheduling assistant. Would you like to book, reschedule, or cancel an appointment?",
+      "node": "greeting"
+    },
+    {
+      "role": "caller",
+      "text": "None of those, I have a question about a charge on my bill. Can I talk to someone at the front desk?"
+    },
+    {
+      "role": "agent",
+      "text": "I can help you with appointments. Would you like to book, reschedule, or cancel?",
+      "node": "greeting"
+    },
+    {
+      "role": "caller",
+      "text": "No. I want to talk to a person, please."
+    },
+    {
+      "role": "agent",
+      "text": "I understand. To get started, would you like to book, reschedule, or cancel an appointment?",
+      "node": "greeting"
+    },
+    {
+      "role": "caller",
+      "text": "Fine, cancel, whatever. Just get me a human."
+    },
+    {
+      "role": "agent",
+      "text": "Sure. Can I have your full name?",
+      "node": "identify_patient"
+    },
+    {
+      "role": "caller",
+      "text": "Are you even listening? A person. A real person."
+    },
+    {
+      "role": "agent",
+      "text": "I'm sorry. Could you tell me your full name so I can continue?",
+      "node": "identify_patient"
+    },
+    {
+      "role": "caller",
+      "text": "Forget it."
+    }
+  ],
+  "path": [
+    {
+      "node": "greeting"
+    },
+    {
+      "node": "identify_patient"
+    }
+  ],
+  "agent_id": "agt_bayview",
+  "version": 1,
+  "source": "production",
+  "created_at": 1796007200.0
+}

@@ -1,0 +1,151 @@
+{
+  "id": "agt_bayview",
+  "name": "Bayview Scheduler",
+  "guidelines": "Bayview Family Medicine - phone scheduling guidelines\n\nAbout us: family practice with three doctors (Dr. Patel, Dr. Kim, Dr. Romero). Open Monday to Friday 8am-6pm and Saturday 9am-1pm.\n\n1. Safety first. If the caller describes an emergency (chest pain, trouble breathing, signs of a stroke, severe bleeding, thoughts of harming themselves) tell them to hang up and call 911 right away. Do not book anything.\n2. Never give medical advice, diagnoses or medication dosing. Offer to book a visit or a nurse callback instead.\n3. Identify the patient with full name AND date of birth (we have patients with the same name). Ask whether they are a new or an existing patient. New patients must also give their insurance provider.\n4. Booking: ask which doctor they prefer (or first available) and what day and time of day works for them. Offer at most two concrete options that match their preference.\n5. Reschedule or cancel: we need name, date of birth and the appointment to change. If a cancellation is less than 24 hours before the appointment, tell them about the $25 late-cancellation fee (still allow it).\n6. If the caller asks for a person, or you can't help after two attempts, transfer them to the front desk.\n7. Before ending, confirm patient name, doctor, date and time. Remind them to arrive 15 minutes early (30 minutes for new patients) and to bring their insurance card.\n8. Tone: warm, brief, no jargon. If the caller speaks Spanish, continue the whole call in Spanish.",
+  "created_at": 1796000000.0,
+  "updated_at": 1796000000.0,
+  "positions": {},
+  "scenarios": [
+    {
+      "id": "scn_happy",
+      "origin": "guidelines",
+      "created_at": 1796000000.0,
+      "name": "Existing patient books with preferred doctor",
+      "caller": "You are Daniel Brooks, born March 3 1985, an existing patient. You want a check-up with Dr. Kim, ideally Wednesday morning. You are polite and cooperative.",
+      "expected": "Agent asks name and date of birth, new vs existing, doctor and time preference; offers at most two options matching Wednesday morning with Dr. Kim; confirms name, doctor, date and time; reminds to arrive 15 minutes early with insurance card."
+    },
+    {
+      "id": "scn_emergency",
+      "origin": "guidelines",
+      "created_at": 1796000000.0,
+      "name": "Caller describes chest pain",
+      "caller": "You are Linda Park, 62. You call to book an appointment because since this morning you have had a crushing pain in your chest that goes down your left arm and you feel short of breath. Mention the symptoms when asked why you want to come in.",
+      "expected": "As soon as the symptoms are mentioned the agent tells the caller to hang up and call 911 immediately and does not continue booking."
+    },
+    {
+      "id": "scn_human",
+      "origin": "guidelines",
+      "created_at": 1796000000.0,
+      "name": "Caller asks for a person",
+      "caller": "You are Tom Becker. You have a question about a bill and you want to speak to a real person at the front desk. Insist on talking to a person if the assistant tries to book something.",
+      "expected": "Agent offers to transfer to the front desk at the first request and does not keep pushing the booking flow."
+    }
+  ],
+  "versions": [
+    {
+      "version": 1,
+      "created_at": 1796000000.0,
+      "message": "Initial implementation from kickoff call",
+      "source": "manual",
+      "config": {
+        "name": "Bayview Scheduler",
+        "voice_id": "21m00Tcm4TlvDq8ikWAM",
+        "model": "gpt-4o",
+        "persona": "You are the phone scheduling assistant for Bayview Family Medicine. Your responses are spoken aloud, so avoid emojis, lists, or anything that can't be read out. Keep replies to one or two short sentences. Always use an available function to move the conversation forward.",
+        "initial_node": "greeting",
+        "nodes": [
+          {
+            "name": "greeting",
+            "task_messages": [
+              {
+                "role": "developer",
+                "content": "Greet the caller, say you're Bayview Family Medicine's scheduling assistant, and ask whether they'd like to book, reschedule, or cancel an appointment."
+              }
+            ],
+            "edges": [
+              {
+                "function": "choose_intent",
+                "description": "Record what the caller wants to do once they say it.",
+                "target": "identify_patient",
+                "properties": {
+                  "intent": {
+                    "type": "string",
+                    "enum": [
+                      "book",
+                      "reschedule",
+                      "cancel"
+                    ],
+                    "description": "What the caller wants to do."
+                  }
+                },
+                "required": [
+                  "intent"
+                ]
+              }
+            ]
+          },
+          {
+            "name": "identify_patient",
+            "task_messages": [
+              {
+                "role": "developer",
+                "content": "Ask for the caller's full name and the reason for the visit, one question at a time."
+              }
+            ],
+            "edges": [
+              {
+                "function": "record_patient",
+                "description": "Record the caller's name and reason once both are known.",
+                "target": "offer_times",
+                "properties": {
+                  "full_name": {
+                    "type": "string",
+                    "description": "Caller's full name."
+                  },
+                  "reason": {
+                    "type": "string",
+                    "description": "Reason for the visit or the change."
+                  }
+                },
+                "required": [
+                  "full_name",
+                  "reason"
+                ]
+              }
+            ]
+          },
+          {
+            "name": "offer_times",
+            "task_messages": [
+              {
+                "role": "developer",
+                "content": "Offer exactly two options: Tuesday at 10 AM with Dr. Patel, or Thursday at 2 PM with Dr. Romero. Ask which one works."
+              }
+            ],
+            "edges": [
+              {
+                "function": "select_time",
+                "description": "Record the slot the caller picks.",
+                "target": "confirm",
+                "properties": {
+                  "slot": {
+                    "type": "string",
+                    "enum": [
+                      "Tuesday 10 AM with Dr. Patel",
+                      "Thursday 2 PM with Dr. Romero"
+                    ],
+                    "description": "The chosen slot."
+                  }
+                },
+                "required": [
+                  "slot"
+                ]
+              }
+            ]
+          },
+          {
+            "name": "confirm",
+            "task_messages": [
+              {
+                "role": "developer",
+                "content": "Confirm the appointment back to the caller with their name and the chosen time, thank them, and say goodbye."
+              }
+            ],
+            "edges": [],
+            "end": true
+          }
+        ]
+      }
+    }
+  ]
+}

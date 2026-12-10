@@ -31,3 +31,6 @@ Thumbs.db
 .idea/
 .vscode/
 *.swp
+
+# ---- Studio runtime data (seeded from backend/seed on first run) ----
+backend/data/

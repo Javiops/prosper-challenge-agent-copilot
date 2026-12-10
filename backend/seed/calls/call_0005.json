@@ -1,0 +1,67 @@
+{
+  "id": "call_0005",
+  "caller": "Maria Lopez",
+  "duration_secs": 70,
+  "client_flag": "We rescheduled the wrong Maria Lopez: we have two patients with that name. The assistant must ask for date of birth. She also cancelled with less than 24h notice and nobody told her about the fee.",
+  "transcript": [
+    {
+      "role": "agent",
+      "text": "Hi, thanks for calling Bayview Family Medicine, I'm the scheduling assistant. Would you like to book, reschedule, or cancel an appointment?",
+      "node": "greeting"
+    },
+    {
+      "role": "caller",
+      "text": "Reschedule. I have an appointment tomorrow morning and I can't make it."
+    },
+    {
+      "role": "agent",
+      "text": "No problem. Can I have your full name?",
+      "node": "identify_patient"
+    },
+    {
+      "role": "caller",
+      "text": "Maria Lopez."
+    },
+    {
+      "role": "agent",
+      "text": "Thanks, Maria. What's the reason for the change?",
+      "node": "identify_patient"
+    },
+    {
+      "role": "caller",
+      "text": "My kid is sick, I have to stay home."
+    },
+    {
+      "role": "agent",
+      "text": "I'm sorry to hear that. I have Tuesday at 10 AM with Dr. Patel or Thursday at 2 PM with Dr. Romero. Which works?",
+      "node": "offer_times"
+    },
+    {
+      "role": "caller",
+      "text": "Thursday at 2."
+    },
+    {
+      "role": "agent",
+      "text": "Done, Maria, you're now booked Thursday at 2 PM with Dr. Romero. Take care, goodbye!",
+      "node": "confirm"
+    }
+  ],
+  "path": [
+    {
+      "node": "greeting"
+    },
+    {
+      "node": "identify_patient"
+    },
+    {
+      "node": "offer_times"
+    },
+    {
+      "node": "confirm"
+    }
+  ],
+  "agent_id": "agt_bayview",
+  "version": 1,
+  "source": "production",
+  "created_at": 1796018000.0
+}
