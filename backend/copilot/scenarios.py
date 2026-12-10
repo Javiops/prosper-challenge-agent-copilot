@@ -85,7 +85,10 @@ def bind(s: dict, reqs: list[dict]) -> dict | None:
     ids = [i for i in dict.fromkeys(_strs(s.get("requirements"))) if i in by][:3]
     if not ids:
         return None
-    return materialize({k: v for k, v in s.items() if k not in ("assertions", "expected", "custom")}
+    # Graph checks are expected results too, so with a catalog an LLM doesn't write them either: in practice
+    # they were the main source of over-constrained tests (a node "required" for behaviour that is just words).
+    # People add them by hand where a path really is the requirement (e.g. an emergency never reaches booking).
+    return materialize({k: v for k, v in s.items() if k not in ("assertions", "expected", "custom", "graph")}
                        | {"requirements": ids}, reqs)
 
 

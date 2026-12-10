@@ -15,16 +15,7 @@ A scenario is a unit test for the agent: a simulated caller plus what must happe
                         // Pick only ids the caller as written actually triggers (an emergency caller triggers the
                         // 911 requirement, not the closing reminder). If REQUIREMENTS is empty, use
                         // "assertions": [str] instead: 1-3 atomic, observable things the agent must do.
-  "graph": {            // optional deterministic checks, only with names that EXIST in the agent shown
-    "reach": [str],     // nodes the call must pass through
-    "avoid": [str],     // nodes the call must never enter
-    "call": [str]       // transition functions the agent must call
-  }
 }
-Graph checks must hold in EVERY acceptable conversation for this test, whatever the caller decides next. Good:
-"avoid" the booking confirmation for an emergency caller (the call must end without booking). Bad: "avoid confirm"
-for a caller who asks about medication (they may still book afterwards); "reach no_medical_advice" (declining advice
-is words, not a node: any node can do it). When in doubt, leave "graph" empty and use assertions.
 If no requirement in the list covers what you want to test, don't test it: say so in your reply instead.
 """
 
@@ -93,7 +84,7 @@ How to answer. Return ONLY a JSON object:
   "changes": [str],          // bullet list of the concrete changes and WHY (cite the guideline or call evidence)
   "agent": {{...}} | null,   // the COMPLETE new agent JSON, or null if no change is needed (questions, explanations)
   "scenarios": [...],        // 0-2 scenarios (format below) that test THIS change on the new agent, using the
-                             // REQUIREMENTS ids given; graph names must exist in your new agent
+                             // REQUIREMENTS ids given
   "open_questions": [str]    // things the guidelines leave ambiguous that the client should confirm (can be empty)
 }}
 {SCENARIO_FORMAT}
@@ -136,8 +127,6 @@ You turn a problematic production call into a regression test for a voice agent.
 The simulated caller reproduces the same situation (same intent, same key facts; a new name is fine) and the
 requirements are ONLY the ones the issue violated: the catalog entries that would have avoided it.
 {SCENARIO_FORMAT}
-For "graph", only use node/function names from the CURRENT AGENT shown (typically "avoid" a node the call must
-not reach, such as booking confirmation for an emergency); leave it empty if unsure.
 Return ONLY the scenario JSON object.
 """
 
@@ -146,7 +135,6 @@ You write the test suite for a healthcare voice agent from its REQUIREMENTS cata
 requirement is covered by at least one scenario, a scenario groups only requirements the same caller naturally
 triggers (at most 3), and no two scenarios check the same requirements for the same kind of caller.
 {SCENARIO_FORMAT}
-Use "graph" only with names from the AGENT shown (if any).
 Return ONLY JSON: {{"scenarios": [...]}}, most important first (safety first).
 """
 

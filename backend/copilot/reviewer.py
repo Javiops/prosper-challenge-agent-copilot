@@ -106,6 +106,12 @@ def suspect_graph_findings(scenarios: list[dict], last_run: Optional[dict]) -> l
 async def review_suite(llm: LLM, scenarios: list[dict], guidelines: str, last_run: Optional[dict] = None) -> list[dict]:
     """A linter for the test suite: duplicates, contradictions, untestable or over-constrained scenarios."""
     evidence = suspect_graph_findings(scenarios, last_run)
+    by_reqs: dict = {}
+    for s in scenarios:  # deterministic: same requirements = same expected results
+        if s.get("requirements"):
+            by_reqs.setdefault(frozenset(s["requirements"]), []).append(s["id"])
+    evidence += [{"kind": "duplicate", "scenario_ids": ids, "keep": ids[0], "fix": "delete", "suggestion": "Keep the first.",
+                  "why": "These tests check exactly the same requirements."} for ids in by_reqs.values() if len(ids) > 1]
     if len(scenarios) < 2:
         return evidence
     listing = "\n\n".join(

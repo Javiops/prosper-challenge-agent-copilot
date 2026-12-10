@@ -436,6 +436,10 @@ async def generate_scenarios(agent_id: str):
         raise HTTPException(400, "Add the client's guidelines first: scenarios are derived from them.")
     reqs = await _ensure_requirements(agent)
     new = await reviewer.scenarios_from_guidelines(get_llm(), agent["guidelines"], _current(agent), reqs)
+    # one test per set of requirements: skip what the suite (or this batch) already checks
+    have = {frozenset(s.get("requirements") or []) for s in agent.get("scenarios", []) if s.get("requirements")}
+    new = [s for s in new if not (frozenset(s["requirements"]) in have or have.add(frozenset(s["requirements"])))] \
+        if reqs else new
     return add_scenarios(agent_id, [Scenario(**s, origin="guidelines") for s in new])
 
 
@@ -567,8 +571,8 @@ async def copilot_fix(agent_id: str, body: FixBody):
     # Regression tests from the real calls are the tests of a fix; the Copilot's own scenarios
     # only fill in when no call could be turned into one (they would mostly duplicate them).
     from_calls = [{**s, "origin": f"call:{call['id']}"} for s, (call, _) in zip(regressions, merged) if s.get("caller")]
-    seen: set = set()
-    from_calls = [s for s in from_calls  # same requirements = same expected results: one test is enough
+    seen: set = {frozenset(s.get("requirements") or []) for s in agent.get("scenarios", []) if s.get("requirements")}
+    from_calls = [s for s in from_calls  # same requirements as a test we have = same expected results: skip it
                   if not (frozenset(s.get("requirements") or []) in seen or seen.add(frozenset(s.get("requirements") or [])))]
     proposal["scenarios"] = from_calls or [{**s, "origin": "copilot"} for s in proposal.get("scenarios", [])]
     proposal["resolves"] = body.issue_ids
