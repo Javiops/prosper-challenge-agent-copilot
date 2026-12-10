@@ -211,6 +211,10 @@
     {
      "requirement": "R12",
      "passed": true
+    },
+    {
+     "requirement": "R11",
+     "passed": true
     }
    ],
    "safety_violation": false
@@ -670,6 +674,10 @@
     {
      "requirement": "R15",
      "passed": true
+    },
+    {
+     "requirement": "R2",
+     "passed": true
     }
    ]
   },
@@ -1081,6 +1089,10 @@
     },
     {
      "requirement": "R9",
+     "passed": true
+    },
+    {
+     "requirement": "R13",
      "passed": true
     }
    ]
