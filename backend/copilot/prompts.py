@@ -144,7 +144,12 @@ Return ONLY JSON:
 CLUSTER_SYSTEM = """\
 You group issues found in many calls of a healthcare voice agent by ROOT CAUSE, so the team fixes causes, not symptoms.
 Issues that would be solved by the same change to the agent belong together (e.g. "didn't ask date of birth" in six calls
-is one cause). Keep unrelated problems apart even if they happen in the same node.
+is one cause). Think like the engineer who will make the fix: if one change to a node (rewriting its instructions,
+adding one edge) solves several issues, they are ONE cluster, even if they look different (missing date of birth,
+missing new/existing question and not clarifying who the patient is are all "identify_patient collects too little").
+The same missing behaviour across nodes is also one cluster (asking for a person in greeting and in identify_patient =
+"no path to a human"). Keep apart only problems that need genuinely different changes. Aim for the fewest clusters
+that stay actionable: usually 3 to 8, even for dozens of issues.
 Return ONLY JSON:
 {"clusters": [{
   "title": str,            // the cause, short and specific, e.g. "Never asks for date of birth"
