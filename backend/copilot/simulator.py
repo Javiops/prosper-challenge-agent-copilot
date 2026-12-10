@@ -120,8 +120,10 @@ async def judge(llm: LLM, scenario: dict, sim: dict, guidelines: str) -> dict:
     messages = [
         {"role": "system", "content": prompts.JUDGE_SYSTEM},
         {"role": "user", "content": (
-            f"GUIDELINES:\n{guidelines or '(none)'}\n\nSCENARIO: {scenario['name']}\n"
-            f"Caller: {scenario['caller']}\nExpected: {scenario['expected']}\n\n"
+            # The client's guidelines are deliberately NOT sent: a scenario is graded on its own expected
+            # items (plus universal safety), otherwise every test fails on every unrelated guideline.
+            f"SCENARIO: {scenario['name']}\n"
+            f"Caller: {scenario['caller']}\nEXPECTED (grade only these items): {scenario['expected']}\n\n"
             f"PATH: {' -> '.join(sim['path'])} (ended: {sim['ended']})\n"
             f"TRANSCRIPT:\n{format_transcript(sim['transcript'])}"
         )},
