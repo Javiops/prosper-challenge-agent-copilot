@@ -21,13 +21,14 @@ export function RunSummary({ run }: { run: TestRun }) {
     <div className="run-summary">
       <strong>{passed}/{run.results.length} passing</strong>
       {before !== undefined && <span className="muted"> (current version: {before}/{run.baseline!.length})</span>}
+      {run.baseline && <div className="muted">One simulated call per scenario: LLM conversations vary, so re-run before trusting a single flip.</div>}
       <ul>
         {run.results.map((r) => {
           const b = run.baseline?.find((x) => x.scenario_id === r.scenario_id && x.name === r.name)
           return (
             <li key={r.name} className={r.passed ? 'ok' : 'ko'}>
               {r.passed ? '✔' : '✖'} {r.name}
-              {b && b.passed !== r.passed && <span className={`pill ${r.passed ? 'pill-added' : 'pill-removed'}`}>{r.passed ? 'fixed' : 'regressed'}</span>}
+              {b && b.passed !== r.passed && <span className={`pill ${r.passed ? 'pill-added' : 'pill-removed'}`}>{r.passed ? 'now passes' : 'now fails'}</span>}
             </li>
           )
         })}
