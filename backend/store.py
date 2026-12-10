@@ -34,6 +34,7 @@ class Store:
         self.root = root
         self.agents_dir = root / "agents"
         self.calls_dir = root / "calls"
+        self.seed = seed
         if not root.exists() and seed and seed.exists():
             shutil.copytree(seed, root)
         self.agents_dir.mkdir(parents=True, exist_ok=True)
@@ -63,7 +64,12 @@ class Store:
         return sorted(out, key=lambda a: -(a["updated_at"] or 0))
 
     def get_agent(self, agent_id: str) -> Optional[dict]:
-        return self._read(self.agents_dir / f"{agent_id}.json")
+        agent = self._read(self.agents_dir / f"{agent_id}.json")
+        if agent is not None and "requirements" not in agent and self.seed:
+            # data from before the requirement catalog: take the seed's reviewed catalog for a seeded agent
+            seeded = self._read(self.seed / "agents" / f"{agent_id}.json")
+            agent["requirements"] = (seeded or {}).get("requirements", [])
+        return agent
 
     def save_agent(self, agent: dict) -> dict:
         agent["updated_at"] = now()

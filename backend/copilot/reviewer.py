@@ -8,7 +8,7 @@ import json
 from typing import Optional
 
 from . import prompts
-from .scenarios import normalize
+from .scenarios import bind, catalog_block, clean_requirements, normalize
 from .author import propose
 from .llm import LLM
 from .simulator import format_transcript
@@ -59,22 +59,34 @@ def _graph_outline(config: Optional[dict]) -> str:
     return "\n".join(lines)
 
 
-async def scenario_from_call(llm: LLM, call: dict, issue: Optional[dict], config: Optional[dict] = None) -> dict:
+async def scenario_from_call(llm: LLM, call: dict, issue: Optional[dict], config: Optional[dict] = None,
+                             requirements: Optional[list[dict]] = None) -> dict:
     focus = f"\n\nISSUE TO REPRODUCE: {issue['title']} - {issue.get('evidence', '')}\nExpected fix: {issue.get('fix', '')}" if issue else ""
     out = await llm.complete_json([
         {"role": "system", "content": prompts.SCENARIO_FROM_CALL_SYSTEM},
-        {"role": "user", "content": f"CURRENT AGENT (nodes and transitions):\n{_graph_outline(config)}\n\n" + _call_block(call) + focus},
+        {"role": "user", "content": f"REQUIREMENTS:\n{catalog_block(requirements or []) or '(empty)'}\n\n"
+                                    f"CURRENT AGENT (nodes and transitions):\n{_graph_outline(config)}\n\n" + _call_block(call) + focus},
     ])
     out.setdefault("name", (issue or {}).get("title", "Regression"))
-    return normalize(out) if out.get("caller") else {}
+    return bind(out, requirements or []) or {}
 
 
-async def scenarios_from_guidelines(llm: LLM, guidelines: str, config: Optional[dict]) -> list[dict]:
+async def requirements_from_guidelines(llm: LLM, guidelines: str) -> list[dict]:
+    out = await llm.complete_json([
+        {"role": "system", "content": prompts.REQUIREMENTS_SYSTEM},
+        {"role": "user", "content": f"GUIDELINES:\n{guidelines}"},
+    ], temperature=0)
+    return clean_requirements(out.get("requirements"))
+
+
+async def scenarios_from_guidelines(llm: LLM, guidelines: str, config: Optional[dict],
+                                    requirements: Optional[list[dict]] = None) -> list[dict]:
     out = await llm.complete_json([
         {"role": "system", "content": prompts.SCENARIOS_FROM_GUIDELINES_SYSTEM},
-        {"role": "user", "content": f"GUIDELINES:\n{guidelines}\n\nAGENT (for context):\n{json.dumps(config or {}, indent=2)}"},
+        {"role": "user", "content": f"REQUIREMENTS:\n{catalog_block(requirements or []) or '(empty)'}\n\n"
+                                    f"GUIDELINES:\n{guidelines}\n\nAGENT (for context):\n{_graph_outline(config)}"},
     ])
-    return [normalize(s) for s in out.get("scenarios") or [] if s.get("caller")]
+    return [b for b in (bind(s, requirements or []) for s in out.get("scenarios") or []) if b]
 
 
 def suspect_graph_findings(scenarios: list[dict], last_run: Optional[dict]) -> list[dict]:
@@ -119,7 +131,8 @@ async def review_suite(llm: LLM, scenarios: list[dict], guidelines: str, last_ru
     return evidence + [f for f in findings if not (f["kind"] == "overconstrained" and set(f["scenario_ids"]) <= flagged)]
 
 
-async def propose_fix(llm: LLM, issues: list[tuple[dict, dict]], config: dict, guidelines: str) -> dict:
+async def propose_fix(llm: LLM, issues: list[tuple[dict, dict]], config: dict, guidelines: str,
+                      requirements: Optional[list[dict]] = None) -> dict:
     """issues: list of (issue, call). Several issues can be fixed in one change."""
     evidence = []
     for issue, call in issues:
@@ -132,7 +145,8 @@ async def propose_fix(llm: LLM, issues: list[tuple[dict, dict]], config: dict, g
         "Fix the issue(s) described in PRODUCTION EVIDENCE with the smallest change that addresses the root cause, "
         "without breaking the other paths. Explain the root cause in `changes`. Include a scenario that reproduces each issue."
     )
-    return await propose(llm, instruction, config, guidelines, evidence="\n\n---\n\n".join(evidence))
+    return await propose(llm, instruction, config, guidelines, evidence="\n\n---\n\n".join(evidence),
+                         requirements=requirements)
 
 
 async def cluster_issues(llm: LLM, issues: list[dict]) -> list[dict]:

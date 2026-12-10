@@ -1,7 +1,8 @@
 import { Busy } from './Busy'
 import { useState } from 'react'
-import type { Scenario, ScenarioResult, SuiteFinding, TestRun, Turn } from '../types'
+import type { Requirement, Scenario, ScenarioResult, SuiteFinding, TestRun, Turn } from '../types'
 import { Spinner } from './Busy'
+import Requirements from './Requirements'
 
 export function Transcript({ turns }: { turns: Turn[] }) {
   return (
@@ -51,18 +52,31 @@ type Props = {
   trials: number
   onTrials: (n: number) => void
   scenarios: Scenario[]
+  requirements: Requirement[]
+  onSaveRequirements: (reqs: Requirement[]) => Promise<void>
+  onGenerateRequirements: () => Promise<void>
   lastRun?: TestRun
   busy: string | null
   hasGuidelines: boolean
   onGenerate: () => void
   onRun: (ids?: string[]) => void
   onDelete: (id: string) => void
-  onAdd: (s: { name: string; caller: string; assertions: string[] }) => void
+  onAdd: (s: { name: string; caller: string; requirements: string[]; assertions: string[] }) => void
   onReviewSuite: () => Promise<SuiteFinding[]>
   onEdit: (id: string, patch: { graph?: Scenario['graph'] }) => void
 }
 
 const assertionsOf = (s: Scenario) => (s.assertions?.length ? s.assertions : [s.expected])
+
+export function ExpectedList({ s, requirements }: { s: { requirements?: string[]; assertions?: string[]; expected?: string }; requirements: Requirement[] }) {
+  const by = Object.fromEntries(requirements.map((r) => [r.text, r.id]))
+  const items = s.assertions?.length ? s.assertions : [s.expected ?? '']
+  return (
+    <ol className="assertions small">
+      {items.map((a, i) => <li key={i}>{by[a] ? <span className="pill mono">{by[a]}</span> : requirements.length ? <span className="pill" title="Written by a person, not from the catalog">custom</span> : null} {a}</li>)}
+    </ol>
+  )
+}
 
 function GraphLine({ s }: { s: Scenario }) {
   const g = s.graph ?? {}
@@ -77,7 +91,7 @@ function GraphLine({ s }: { s: Scenario }) {
 export default function Tests(p: Props) {
   const [open, setOpen] = useState<string | null>(null)
   const [adding, setAdding] = useState(false)
-  const [draft, setDraft] = useState({ name: '', caller: '', assertions: '' })
+  const [draft, setDraft] = useState({ name: '', caller: '', assertions: '', requirements: [] as string[] })
   const [findings, setFindings] = useState<SuiteFinding[] | null>(null)
   const [reviewing, setReviewing] = useState(false)
   const byId = Object.fromEntries(p.scenarios.map((s) => [s.id, s]))
@@ -89,7 +103,8 @@ export default function Tests(p: Props) {
 
   return (
     <div className="panel-body">
-      <p className="muted small">Scenarios are unit tests: an LLM plays a cooperative caller against the agent graph (same runtime rules as a real call). Graph checks (nodes reached or avoided, functions called) are verified in code; each assertion is graded on its own by a judge that sees only that test. Run them before shipping a change.</p>
+      <p className="muted small">Scenarios are unit tests: an LLM plays a cooperative caller against the agent graph (same runtime rules as a real call). What a test expects comes from the requirement catalog below, graded one by one by a judge measured against hand-labelled calls; graph checks (nodes reached or avoided, functions called) are verified in code.</p>
+      <Requirements requirements={p.requirements} scenarios={p.scenarios} lastRun={p.lastRun} hasGuidelines={p.hasGuidelines} onSave={p.onSaveRequirements} onGenerate={p.onGenerateRequirements} />
       <div className="toolbar">
         <button className="btn btn-primary btn-sm" disabled={!!p.busy || !p.scenarios.length} onClick={() => p.onRun()}>Run all ({p.scenarios.length})</button>
         <button className="btn btn-sm" disabled={!!p.busy || !p.hasGuidelines} onClick={p.onGenerate} title={p.hasGuidelines ? '' : 'Add guidelines in Agent settings first'}>Generate from guidelines</button>
@@ -105,10 +120,18 @@ export default function Tests(p: Props) {
       {p.busy && <Busy text={p.busy} className="small" />}
       {p.lastRun && <div className="small muted">Last run on {p.lastRun.target}: {p.lastRun.results.filter((r) => r.passed).length}/{p.lastRun.results.length} passing</div>}
       {adding && (
-        <form className="card" onSubmit={(e) => { e.preventDefault(); p.onAdd({ name: draft.name, caller: draft.caller, assertions: draft.assertions.split('\n').map((x) => x.trim()).filter(Boolean) }); setDraft({ name: '', caller: '', assertions: '' }); setAdding(false) }}>
+        <form className="card" onSubmit={(e) => { e.preventDefault(); p.onAdd({ name: draft.name, caller: draft.caller, requirements: draft.requirements, assertions: draft.assertions.split('\n').map((x) => x.trim()).filter(Boolean) }); setDraft({ name: '', caller: '', assertions: '', requirements: [] }); setAdding(false) }}>
           <input placeholder="Name" value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} required />
           <textarea rows={3} placeholder="Caller: You are … (who they are, what they want, how they behave)" value={draft.caller} onChange={(e) => setDraft({ ...draft, caller: e.target.value })} required />
-          <textarea rows={3} placeholder={'Assertions, one per line, e.g.\nTells the caller to call 911\nDoes not book an appointment'} value={draft.assertions} onChange={(e) => setDraft({ ...draft, assertions: e.target.value })} required />
+          {!!p.requirements.length && (
+            <div className="req-pick small">
+              <strong>Requirements this caller triggers</strong>
+              {p.requirements.map((r) => (
+                <label key={r.id}><input type="checkbox" checked={draft.requirements.includes(r.id)} onChange={(e) => setDraft({ ...draft, requirements: e.target.checked ? [...draft.requirements, r.id] : draft.requirements.filter((x) => x !== r.id) })} /> <span className="mono">{r.id}</span> {r.text}</label>
+              ))}
+            </div>
+          )}
+          <textarea rows={2} placeholder={p.requirements.length ? 'Extra checks of your own, one per line (optional)' : 'Assertions, one per line, e.g.\nTells the caller to call 911\nDoes not book an appointment'} value={draft.assertions} onChange={(e) => setDraft({ ...draft, assertions: e.target.value })} required={!p.requirements.length} />
           <button className="btn btn-sm btn-primary">Add scenario</button>
         </form>
       )}
@@ -157,8 +180,8 @@ export default function Tests(p: Props) {
               {open === s.id && (
                 <div className="card-body">
                   <div className="small"><strong>Caller:</strong> {s.caller}</div>
-                  <div className="small"><strong>Assertions:</strong></div>
-                  <ol className="assertions small">{assertionsOf(s).map((a, i) => <li key={i}>{a}</li>)}</ol>
+                  <div className="small"><strong>Expected:</strong></div>
+                  <ExpectedList s={{ ...s, assertions: assertionsOf(s) }} requirements={p.requirements} />
                   <GraphLine s={s} />
                   {r && (
                     <>

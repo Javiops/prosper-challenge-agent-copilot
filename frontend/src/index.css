@@ -183,3 +183,15 @@ blockquote { margin: 0; padding: 6px 10px; border-left: 3px solid var(--line); b
 .suite-review { border-color: #c7d2fe; }
 .new-tests { margin: 6px 0; } .new-tests > ul { list-style: none; padding: 0; margin: 4px 0; display: grid; gap: 6px; } .new-tests label { cursor: pointer; }
 .new-tests input[type=checkbox] { width: auto; margin: 0 6px 0 0; vertical-align: -2px; }
+
+/* requirement catalog */
+.requirements .card-head { cursor: pointer; gap: 8px; }
+.req-table { width: 100%; border-collapse: collapse; margin: 6px 0; }
+.req-table td { padding: 4px 6px; border-top: 1px solid var(--border, #e5e7eb); vertical-align: top; }
+.req-table td.mono { width: 3em; color: var(--muted, #6b7280); }
+.nowrap { white-space: nowrap; }
+.req-edit { display: flex; gap: 6px; align-items: flex-start; margin-bottom: 6px; }
+.req-edit textarea { flex: 1; }
+.req-pick { display: flex; flex-direction: column; gap: 2px; max-height: 220px; overflow: auto; margin: 6px 0; }
+.req-pick label { display: flex; gap: 6px; align-items: baseline; }
+.req-pick input[type=checkbox] { width: auto; }

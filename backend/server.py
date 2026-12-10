@@ -27,7 +27,7 @@ from pydantic import BaseModel
 load_dotenv(Path(__file__).parent / ".env", override=True)
 
 from agent_builder import AgentBuilder, AgentConfig, lint  # noqa: E402
-from copilot.scenarios import annotate_admission, normalize as normalize_scenario
+from copilot.scenarios import annotate_admission, clean_requirements, materialize
 from copilot import author, reviewer, simulator  # noqa: E402
 from copilot.autopilot import autopilot  # noqa: E402
 from copilot.diff import diff_configs, is_empty  # noqa: E402
@@ -351,7 +351,8 @@ def set_issue_status(agent_id: str, issue_id: str, body: IssueStatus):
 class Scenario(BaseModel):
     name: str
     caller: str
-    assertions: list[str] = []
+    requirements: list[str] = []    # ids from the agent's requirement catalog
+    assertions: list[str] = []      # written by a person: catalog texts are recognised, the rest kept as custom
     graph: dict = {}
     expected: str = ""          # legacy free text; split into assertions when no list is given
     origin: str = "manual"
@@ -360,13 +361,25 @@ class Scenario(BaseModel):
 @app.post("/api/agents/{agent_id}/scenarios")
 def add_scenarios(agent_id: str, body: list[Scenario]):
     agent = _agent_or_404(agent_id)
+    reqs = agent.get("requirements") or []
     for s in body:
-        sc = normalize_scenario(s.model_dump())
+        sc = _scenario_in(s.model_dump(), reqs)
         if not sc["assertions"] and not sc["graph"]:
             raise HTTPException(422, f"Scenario '{s.name}' has nothing to check: add at least one assertion.")
         agent.setdefault("scenarios", []).append({"id": new_id("scn"), **sc, "created_at": now()})
     store.save_agent(agent)
     return agent["scenarios"]
+
+
+def _scenario_in(s: dict, reqs: list[dict]) -> dict:
+    """Incoming scenario -> stored shape: assertions that are catalog texts become requirement ids."""
+    if not reqs:
+        return materialize(s, reqs)
+    by_text = {r["text"]: r["id"] for r in reqs}
+    ids = list(s.get("requirements") or []) + [by_text[a] for a in s.get("assertions") or [] if a in by_text]
+    custom = [a for a in s.get("assertions") or [] if a not in by_text]
+    return materialize({**{k: v for k, v in s.items() if k not in ("assertions", "expected")},
+                        "requirements": ids, "custom": custom}, reqs)
 
 
 @app.delete("/api/agents/{agent_id}/scenarios/{scenario_id}")
@@ -377,12 +390,52 @@ def delete_scenario(agent_id: str, scenario_id: str):
     return agent["scenarios"]
 
 
+# ---- requirement catalog: the fixed list every test is graded against ---------
+class Requirements(BaseModel):
+    requirements: list[dict]
+
+
+async def _ensure_requirements(agent: dict) -> list[dict]:
+    """The catalog, derived from the guidelines the first time it is needed (the user reviews it in Tests)."""
+    if not agent.get("requirements") and agent.get("guidelines", "").strip():
+        agent["requirements"] = await reviewer.requirements_from_guidelines(get_llm(), agent["guidelines"])
+        store.save_agent(agent)
+    return agent.get("requirements") or []
+
+
+@app.put("/api/agents/{agent_id}/requirements")
+def save_requirements(agent_id: str, body: Requirements):
+    """Replace the catalog. Every test is re-materialized: edit a requirement and its tests follow;
+    delete one and tests lose it (a test left with nothing to check is removed)."""
+    agent = _agent_or_404(agent_id)
+    reqs = clean_requirements(body.requirements)
+    agent["requirements"] = reqs
+    kept = []
+    for sc in agent.get("scenarios", []):
+        m = materialize(sc, reqs)
+        if m["assertions"] or m["graph"]:
+            kept.append(m)
+    agent["scenarios"] = kept
+    store.save_agent(agent)
+    return _agent_view(agent)
+
+
+@app.post("/api/agents/{agent_id}/requirements/generate")
+async def generate_requirements(agent_id: str):
+    agent = _agent_or_404(agent_id)
+    if not agent.get("guidelines", "").strip():
+        raise HTTPException(400, "Add the client's guidelines first: requirements are derived from them.")
+    reqs = await reviewer.requirements_from_guidelines(get_llm(), agent["guidelines"])
+    return save_requirements(agent_id, Requirements(requirements=reqs))
+
+
 @app.post("/api/agents/{agent_id}/scenarios/generate")
 async def generate_scenarios(agent_id: str):
     agent = _agent_or_404(agent_id)
     if not agent.get("guidelines", "").strip():
         raise HTTPException(400, "Add the client's guidelines first: scenarios are derived from them.")
-    new = await reviewer.scenarios_from_guidelines(get_llm(), agent["guidelines"], _current(agent))
+    reqs = await _ensure_requirements(agent)
+    new = await reviewer.scenarios_from_guidelines(get_llm(), agent["guidelines"], _current(agent), reqs)
     return add_scenarios(agent_id, [Scenario(**s, origin="guidelines") for s in new])
 
 
@@ -411,7 +464,7 @@ async def _run_tests(agent_id: str, body: RunTests, emit=None):
     if body.scenario_ids:
         scenarios = [s for s in scenarios if s["id"] in body.scenario_ids]
     known = {s["name"] for s in scenarios}
-    candidates = [{**normalize_scenario(c), "id": f"cand{i}"} for i, c in enumerate(body.candidates)
+    candidates = [{**_scenario_in(c, agent.get("requirements") or []), "id": f"cand{i}"} for i, c in enumerate(body.candidates)
                   if c.get("caller") and c.get("name") not in known]
     scenarios = scenarios + candidates
     if not scenarios:
@@ -472,7 +525,8 @@ async def copilot_chat(agent_id: str, body: ChatBody):
     agent = _agent_or_404(agent_id)
     config = body.config or _current(agent)
     guidelines = body.guidelines if body.guidelines is not None else agent.get("guidelines", "")
-    return await author.propose(get_llm(), body.instruction, config, guidelines, body.history)
+    reqs = await _ensure_requirements(agent)
+    return await author.propose(get_llm(), body.instruction, config, guidelines, body.history, requirements=reqs)
 
 
 class FixBody(BaseModel):
@@ -487,6 +541,7 @@ async def copilot_fix(agent_id: str, body: FixBody):
     pairs = [_find_issue(agent_id, i) for i in body.issue_ids]
     config = body.config or _current(agent)
     guidelines = agent.get("guidelines", "")
+    reqs = await _ensure_requirements(agent)
     # One regression scenario per call (not per issue): several issues from the
     # same call describe one situation, and one simulated caller covers them all.
     by_call: dict[str, tuple[dict, list[dict]]] = {}
@@ -504,14 +559,17 @@ async def copilot_fix(agent_id: str, body: FixBody):
     # and regression tests; the fix still resolves every selected issue.
     merged = merged_all[:3]
     proposal, regressions = await asyncio.gather(
-        reviewer.propose_fix(llm, pairs[:6], config, guidelines),
-        asyncio.gather(*(reviewer.scenario_from_call(llm, call, iss, config) for call, iss in merged)),
+        reviewer.propose_fix(llm, pairs[:6], config, guidelines, reqs),
+        asyncio.gather(*(reviewer.scenario_from_call(llm, call, iss, config, reqs) for call, iss in merged)),
     )
     # Regression scenarios reproduce the production calls; the Copilot's own
     # scenarios (if any) are extra. Both are offered to the user with the fix.
     # Regression tests from the real calls are the tests of a fix; the Copilot's own scenarios
     # only fill in when no call could be turned into one (they would mostly duplicate them).
     from_calls = [{**s, "origin": f"call:{call['id']}"} for s, (call, _) in zip(regressions, merged) if s.get("caller")]
+    seen: set = set()
+    from_calls = [s for s in from_calls  # same requirements = same expected results: one test is enough
+                  if not (frozenset(s.get("requirements") or []) in seen or seen.add(frozenset(s.get("requirements") or [])))]
     proposal["scenarios"] = from_calls or [{**s, "origin": "copilot"} for s in proposal.get("scenarios", [])]
     proposal["resolves"] = body.issue_ids
     return proposal
@@ -534,6 +592,7 @@ async def review_test_suite(agent_id: str):
 class ScenarioPatch(BaseModel):
     name: Optional[str] = None
     caller: Optional[str] = None
+    requirements: Optional[list[str]] = None
     assertions: Optional[list[str]] = None
     graph: Optional[dict] = None
 
@@ -546,7 +605,8 @@ def edit_scenario(agent_id: str, scenario_id: str, body: ScenarioPatch):
             changes = {k: v for k, v in body.model_dump().items() if v is not None}
             if "assertions" in changes:
                 changes["expected"] = "; ".join(changes["assertions"])
-            agent["scenarios"][i] = normalize_scenario({**sc, **changes})
+            agent["scenarios"][i] = _scenario_in({**sc, **changes}, agent.get("requirements") or []) if "assertions" in changes \
+                else materialize({**sc, **changes}, agent.get("requirements") or [])
             store.save_agent(agent)
             return agent["scenarios"]
     raise HTTPException(404, "Scenario not found")
@@ -610,7 +670,7 @@ async def copilot_autopilot(agent_id: str, body: AutopilotBody):
         raise HTTPException(422, errors[0]["message"])
     known = {s["name"] for s in agent.get("scenarios", [])}
     suite = agent.get("scenarios", []) + [
-        {**normalize_scenario(s), "id": f"cand{i}"} for i, s in enumerate(body.scenarios) if s.get("name") not in known and s.get("caller")
+        {**_scenario_in(s, agent.get("requirements") or []), "id": f"cand{i}"} for i, s in enumerate(body.scenarios) if s.get("name") not in known and s.get("caller")
     ]
     if not suite:
         raise HTTPException(400, "No test scenarios to run. Generate some from the guidelines first.")

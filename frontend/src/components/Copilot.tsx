@@ -81,7 +81,7 @@ function NewTests({ proposal, run, picked, onPick, active }: {
   return (
     <div className="new-tests small">
       <strong>New tests with this change</strong>
-      <span className="muted"> · a test is added only if it fails on the current version and passes with the change{!run && ' (Verify to check)'}</span>
+      <span className="muted"> · expected results come from the requirement catalog; a test is added only if it fails on the current version and passes with the change{!run && ' (Verify to check)'}</span>
       <ul>
         {proposal.scenarios.map((s) => {
           const v = verdict(s.name)
@@ -93,7 +93,7 @@ function NewTests({ proposal, run, picked, onPick, active }: {
                 {v && <span className={`pill ${v.status === 'admit' ? 'pill-added' : v.status === 'no_repro' || v.status === 'error' ? 'pill-removed' : 'pill-changed'}`} title={v.reason}>{ADMISSION_LABEL[v.status]}</span>}
               </label>
               <ul className="assertions">
-                {(s.assertions?.length ? s.assertions : [s.expected ?? '']).map((a, i) => <li key={i}>{a}</li>)}
+                {(s.assertions?.length ? s.assertions : [s.expected ?? '']).map((a, i) => <li key={i}>{s.requirements?.[i] && <span className="pill mono">{s.requirements[i]}</span>} {a}</li>)}
                 {(s.graph?.reach ?? []).map((n) => <li key={`r${n}`} className="mono">reaches {n}</li>)}
                 {(s.graph?.avoid ?? []).map((n) => <li key={`a${n}`} className="mono">never enters {n}{v?.status === 'too_strict' ? ' (will be dropped)' : ''}</li>)}
                 {(s.graph?.call ?? []).map((n) => <li key={`c${n}`} className="mono">calls {n}</li>)}

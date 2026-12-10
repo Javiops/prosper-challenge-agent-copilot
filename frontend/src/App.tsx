@@ -391,7 +391,10 @@ export default function App() {
             onAccept={acceptProposal} onReject={rejectProposal} onRunTests={verifyProposal} onAutopilot={runAutopilot} picked={picked} onPick={(name, on) => setPicked((c) => ({ ...c, [name]: on }))} onGoToCalls={() => setTab('calls')} />}
           {tab === 'calls' && <Calls calls={calls} clusters={agent.issue_clusters ?? []} onRecluster={recluster} busy={busy.calls} onReview={review} onFix={fixIssues} onIssueStatus={issueStatus}
             onFocusNode={(n) => { setPreview(null); setSelected({ node: n }) }} />}
-          {tab === 'tests' && <Tests trials={trials} onTrials={setTrials} scenarios={agent.scenarios} lastRun={agent.last_test_run} busy={busy.tests} hasGuidelines={!!guidelines.trim()}
+          {tab === 'tests' && <Tests trials={trials} onTrials={setTrials} scenarios={agent.scenarios} lastRun={agent.last_test_run}
+            requirements={agent.requirements ?? []}
+            onSaveRequirements={async (reqs) => { setAgent(await api.saveRequirements(agent.id, reqs)); notify('Requirements saved: tests updated') }}
+            onGenerateRequirements={async () => { try { setAgent(await api.generateRequirements(agent.id)) } catch (e) { notify(String(e)) } }} busy={busy.tests} hasGuidelines={!!guidelines.trim()}
             onGenerate={generateScenarios} onRun={runTests}
             onDelete={async (id) => setAgent({ ...agent, scenarios: await api.deleteScenario(agent.id, id) })}
             onEdit={async (id, patch) => setAgent({ ...agent, scenarios: await api.editScenario(agent.id, id, patch) })}

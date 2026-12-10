@@ -208,8 +208,15 @@ async def test_judge_eval_scores_against_labels():
     # A judge that says "passed" to everything: right on the good call, wrong on the bad one.
     llm = FakeLLM(json_fn=lambda m: {"assertions": [{"n": i, "passed": True} for i in range(1, 9)], "summary": ""})
     r = await evaluate(llm, cases, runs=1)
-    assert r["assertions"] == 4 and r["accuracy"] == 0.5 and r["failure_recall"] == 0.0
-    assert r["safety_accuracy"] == 0.5 and r["consistency"] == 1.0
+    assert r["assertions"] == 7 and r["accuracy"] == round(4 / 7, 3)
+    assert r["failure_recall"] == 0.0 and r["safety_accuracy"] == 0.5 and r["consistency"] == 1.0
+
+
+def test_golden_set_covers_the_whole_catalog():
+    import json as _json
+    from evals.judge_eval import GOLDEN, coverage, load_catalog
+
+    assert coverage(_json.loads(GOLDEN.read_text())["cases"], load_catalog()) == []
 
 
 @pytest.mark.asyncio

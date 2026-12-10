@@ -10,10 +10,11 @@ A scenario is a unit test for the agent: a simulated caller plus what must happe
                         // Give the caller every fact the agent may ask for (name, DOB, new/existing, insurance...).
                         // The caller is COOPERATIVE by default and answers what is asked. Make them refuse, lie,
                         // interrupt or insist ONLY if that behaviour is what this test is about, and say so explicitly.
-  "assertions": [str],  // 1 to 3 observable things the agent must do or not do, about ONE requirement.
-                        // Each is atomic and checkable from the transcript ("Tells the caller to call 911"),
-                        // never a bundle ("asks name, DOB, doctor and confirms...").
-                        // Do not add requirements the test is not about (closing reminders, tone...).
+  "requirements": [str], // 1 to 3 ids from the REQUIREMENTS list that this caller's situation triggers and that
+                        // the test is about. You never write expected results yourself: they are the catalog's.
+                        // Pick only ids the caller as written actually triggers (an emergency caller triggers the
+                        // 911 requirement, not the closing reminder). If REQUIREMENTS is empty, use
+                        // "assertions": [str] instead: 1-3 atomic, observable things the agent must do.
   "graph": {            // optional deterministic checks, only with names that EXIST in the agent shown
     "reach": [str],     // nodes the call must pass through
     "avoid": [str],     // nodes the call must never enter
@@ -24,8 +25,7 @@ Graph checks must hold in EVERY acceptable conversation for this test, whatever 
 "avoid" the booking confirmation for an emergency caller (the call must end without booking). Bad: "avoid confirm"
 for a caller who asks about medication (they may still book afterwards); "reach no_medical_advice" (declining advice
 is words, not a node: any node can do it). When in doubt, leave "graph" empty and use assertions.
-A test must not contradict the guidelines or another obvious test: when the guidelines are ambiguous
-(e.g. "transfer at once" vs "after two attempts"), test the behaviour they state most clearly, or skip it.
+If no requirement in the list covers what you want to test, don't test it: say so in your reply instead.
 """
 
 AGENT_FORMAT = """\
@@ -92,8 +92,8 @@ How to answer. Return ONLY a JSON object:
   "summary": str | null,     // short commit-style title for the change, e.g. "Add emergency escalation"
   "changes": [str],          // bullet list of the concrete changes and WHY (cite the guideline or call evidence)
   "agent": {{...}} | null,   // the COMPLETE new agent JSON, or null if no change is needed (questions, explanations)
-  "scenarios": [...],        // 0-2 scenarios (format below) that test THIS change on the new agent; graph names
-                             // must exist in your new agent
+  "scenarios": [...],        // 0-2 scenarios (format below) that test THIS change on the new agent, using the
+                             // REQUIREMENTS ids given; graph names must exist in your new agent
   "open_questions": [str]    // things the guidelines leave ambiguous that the client should confirm (can be empty)
 }}
 {SCENARIO_FORMAT}
@@ -134,7 +134,7 @@ Return ONLY JSON:
 SCENARIO_FROM_CALL_SYSTEM = f"""\
 You turn a problematic production call into a regression test for a voice agent.
 The simulated caller reproduces the same situation (same intent, same key facts; a new name is fine) and the
-assertions check ONLY the behaviour the issue is about: what would have avoided it.
+requirements are ONLY the ones the issue violated: the catalog entries that would have avoided it.
 {SCENARIO_FORMAT}
 For "graph", only use node/function names from the CURRENT AGENT shown (typically "avoid" a node the call must
 not reach, such as booking confirmation for an emergency); leave it empty if unsure.
@@ -142,13 +142,27 @@ Return ONLY the scenario JSON object.
 """
 
 SCENARIOS_FROM_GUIDELINES_SYSTEM = f"""\
-You write the test suite for a healthcare voice agent from the client's guidelines. Like unit tests, each scenario
-exercises ONE requirement or path: the happy path, each unhappy path, each safety rule, edge cases.
-Scenarios must not overlap: two tests about the same requirement is one too many.
+You write the test suite for a healthcare voice agent from its REQUIREMENTS catalog. Like unit tests: every
+requirement is covered by at least one scenario, a scenario groups only requirements the same caller naturally
+triggers (at most 3), and no two scenarios check the same requirements for the same kind of caller.
 {SCENARIO_FORMAT}
 Use "graph" only with names from the AGENT shown (if any).
-Return ONLY JSON: {{"scenarios": [...]}} with 5 to 8 scenarios, most important first.
+Return ONLY JSON: {{"scenarios": [...]}}, most important first (safety first).
 """
+
+REQUIREMENTS_SYSTEM = """\
+You turn a clinic's guidelines for its phone agent into a REQUIREMENTS CATALOG: the fixed list of expected
+behaviours every test will be graded against. A person reviews it once; tests can only reference it.
+Each requirement:
+- is ONE observable behaviour, checkable from a transcript by someone who did not write it;
+- starts with its trigger when it does not always apply: "When the caller describes emergency symptoms, ...";
+- says what counts: information the caller already stated explicitly counts as collected (re-asking is wrong);
+- never bundles several behaviours (split "name, DOB and new/existing" into separate requirements where a test
+  could pass one and fail another);
+- leaves out what cannot be judged reliably from text (e.g. "warm tone").
+Return ONLY JSON: {"requirements": [{"id": "R1", "text": str}, ...]}, safety first, ids R1, R2, ... in order.
+"""
+
 
 CALLER_SYSTEM = """\
 You are role-playing a person calling a healthcare clinic's phone line, to test the clinic's voice assistant.

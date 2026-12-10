@@ -1,4 +1,4 @@
-import type { Agent, AgentConfig, AutopilotResult, Call, IssueCluster, Job, LintIssue, NewScenario, Proposal, Scenario, TestRun, SuiteFinding } from './types'
+import type { Agent, AgentConfig, AutopilotResult, Call, IssueCluster, Job, LintIssue, NewScenario, Proposal, Requirement, Scenario, TestRun, SuiteFinding } from './types'
 
 async function req<T>(method: string, url: string, body?: unknown): Promise<T> {
   const res = await fetch(url, {
@@ -38,6 +38,8 @@ export const api = {
   addScenarios: (id: string, scenarios: NewScenario[]) => req<Scenario[]>('POST', `/api/agents/${id}/scenarios`, scenarios),
   reviewSuite: (id: string) => req<{ findings: SuiteFinding[] }>('POST', `/api/agents/${id}/scenarios/review`),
   editScenario: (id: string, sid: string, patch: Partial<Pick<Scenario, 'name' | 'caller' | 'assertions' | 'graph'>>) => req<Scenario[]>('PATCH', `/api/agents/${id}/scenarios/${sid}`, patch),
+  saveRequirements: (id: string, requirements: Requirement[]) => req<Agent>('PUT', `/api/agents/${id}/requirements`, { requirements }),
+  generateRequirements: (id: string) => req<Agent>('POST', `/api/agents/${id}/requirements/generate`),
   deleteScenario: (id: string, sid: string) => req<Scenario[]>('DELETE', `/api/agents/${id}/scenarios/${sid}`),
   generateScenarios: (id: string) => req<Scenario[]>('POST', `/api/agents/${id}/scenarios/generate`),
   runTests: (id: string, body: { config?: AgentConfig; scenario_ids?: string[]; compare_with_current?: boolean; trials?: number; candidates?: NewScenario[] }) =>

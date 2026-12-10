@@ -51,7 +51,9 @@ def test_review_fix_and_accept_loop(client):
                 {"title": "Missed emergency", "severity": "high", "category": "safety",
                  "node": "identify_patient", "evidence": "chest", "guideline": "1", "fix": "911"}]}
         if sys.startswith("You turn a problematic"):
-            return {"name": "Chest pain regression", "caller": "You are Bob with chest pain.", "expected": "911"}
+            # free text is ignored and unknown ids dropped: expected results only come from the catalog
+            return {"name": "Chest pain regression", "caller": "You are Bob with chest pain.",
+                    "assertions": ["Says something nice"], "requirements": ["R1", "R2", "R99"]}
         if sys.startswith("You are the Agent Copilot"):
             cfg = copy.deepcopy(server._current(server.store.get_agent("agt_bayview")))
             cfg["nodes"].append({"name": "emergency", "task_messages": [{"role": "developer", "content": "Tell them to call 911."}], "end": True})
@@ -74,6 +76,9 @@ def test_review_fix_and_accept_loop(client):
     p = client.post("/api/agents/agt_bayview/copilot/fix", json={"issue_ids": [issue_id]}).json()
     assert p["diff"]["nodes_added"] == ["emergency"]
     assert p["scenarios"][0]["origin"].startswith("call:")
+    reqs = {r["id"]: r["text"] for r in client.get("/api/agents/agt_bayview").json()["requirements"]}
+    assert p["scenarios"][0]["requirements"] == ["R1", "R2"]
+    assert p["scenarios"][0]["assertions"] == [reqs["R1"], reqs["R2"]]
 
     run = client.post("/api/agents/agt_bayview/tests/run",
                       json={"config": p["agent"], "compare_with_current": True}).json()
@@ -102,3 +107,23 @@ def test_calls_without_caller_turns_are_not_reviewed(client):
     silent = [c for c in calls if c["source"] == "test_call"][0]
     assert silent["review"]["issues"] == [] and "didn't say anything" in silent["review"]["summary"]
     assert len(llm.json_calls) == 8  # only the seeded calls hit the LLM
+
+
+def test_editing_a_requirement_updates_every_test_that_uses_it(client):
+    a = client.get("/api/agents/agt_bayview").json()
+    reqs = [dict(r) for r in a["requirements"]]
+    reqs[0]["text"] = "Sends emergency callers to 911 immediately"
+    reqs = [r for r in reqs if r["id"] != "R12"]          # scn_human only checks R12 -> it has nothing left
+    a = client.put("/api/agents/agt_bayview/requirements", json={"requirements": reqs}).json()
+    emergency = next(s for s in a["scenarios"] if s["id"] == "scn_emergency")
+    assert emergency["assertions"][0] == "Sends emergency callers to 911 immediately"
+    human = next(s for s in a["scenarios"] if s["id"] == "scn_human")
+    assert human["requirements"] == [] and human["assertions"] == [] and human["graph"]  # graph checks remain
+
+
+def test_manual_test_with_catalog_text_is_linked_to_the_requirement(client):
+    reqs = client.get("/api/agents/agt_bayview").json()["requirements"]
+    out = client.post("/api/agents/agt_bayview/scenarios", json=[{
+        "name": "Spanish caller", "caller": "Hablas español.", "requirements": ["R16"],
+        "assertions": [reqs[4]["text"], "Says hola"]}]).json()
+    assert out[-1]["requirements"] == ["R16", reqs[4]["id"]] and out[-1]["custom"] == ["Says hola"]

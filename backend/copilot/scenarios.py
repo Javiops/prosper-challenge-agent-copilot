@@ -1,8 +1,14 @@
 #
 # Scenarios are unit tests for an agent. A scenario has:
-#   caller      - who the simulated caller is (cooperative unless the test is about resisting)
-#   assertions  - 1-3 atomic, observable requirements, graded one by one by the judge
-#   graph       - optional deterministic checks on the path: nodes to reach / avoid, functions to call
+#   caller        - who the simulated caller is (cooperative unless the test is about resisting)
+#   requirements  - ids from the agent's requirement catalog that this caller's situation triggers
+#   custom        - extra assertions a PERSON wrote (the Copilot can't: it only picks catalog ids)
+#   assertions    - what the judge grades: the catalog text of each requirement + custom, materialized
+#   graph         - optional deterministic checks on the path: nodes to reach / avoid, functions to call
+#
+# The catalog is the fix for flaky tests: expected results are a fixed, human-reviewed list derived
+# once from the guidelines, never wording an LLM invents per test. Edit a requirement and every
+# test that uses it changes with it; the judge eval (backend/evals) covers exactly that list.
 #
 # Graph checks are evaluated in code (no LLM, no noise); assertions by an LLM judge that
 # can only grade the list it is given, so the number of checks per scenario is stable
@@ -34,6 +40,53 @@ def normalize(s: dict) -> dict:
     out = {**s, "assertions": assertions[:5], "graph": graph,
            "expected": s.get("expected") or "; ".join(assertions)}
     return out
+
+
+# ---- the requirement catalog --------------------------------------------------------
+
+def clean_requirements(reqs) -> list[dict]:
+    """[{id, text}], ids unique, text non-empty, in order."""
+    out, seen = [], set()
+    for i, r in enumerate(reqs or []):
+        if not isinstance(r, dict) or not str(r.get("text", "")).strip():
+            continue
+        rid = str(r.get("id") or "").strip() or f"R{i + 1}"
+        while rid in seen:
+            rid += "b"
+        seen.add(rid)
+        out.append({"id": rid, "text": str(r["text"]).strip()})
+    return out
+
+
+def catalog_block(reqs: list[dict]) -> str:
+    return "\n".join(f"{r['id']}: {r['text']}" for r in reqs)
+
+
+def materialize(s: dict, reqs: list[dict]) -> dict:
+    """A stored scenario with its assertions refreshed from the catalog (+ the person's custom ones)."""
+    by = {r["id"]: r["text"] for r in reqs}
+    ids = [i for i in dict.fromkeys(_strs(s.get("requirements"))) if i in by]
+    custom = _strs(s.get("custom"))
+    if not ids and not custom and not s.get("requirements"):
+        return normalize(s)  # legacy scenario with free assertions
+    return normalize({**s, "requirements": ids, "custom": custom,
+                      "assertions": [by[i] for i in ids] + custom, "expected": ""})
+
+
+def bind(s: dict, reqs: list[dict]) -> dict | None:
+    """An LLM-written scenario -> canonical. With a catalog, its expected results come ONLY from
+    catalog ids (unknown ids dropped, free text ignored); no valid id -> the test is rejected."""
+    if not isinstance(s, dict) or not s.get("caller"):
+        return None
+    if not reqs:
+        out = normalize(s)
+        return out if out["assertions"] or out["graph"] else None
+    by = {r["id"] for r in reqs}
+    ids = [i for i in dict.fromkeys(_strs(s.get("requirements"))) if i in by][:3]
+    if not ids:
+        return None
+    return materialize({k: v for k, v in s.items() if k not in ("assertions", "expected", "custom")}
+                       | {"requirements": ids}, reqs)
 
 
 def graph_checks(scenario: dict, config: dict, sim: dict) -> list[dict]:

@@ -9,7 +9,7 @@ from typing import Optional
 from agent_builder import AgentBuilder, AgentConfig, lint
 
 from . import prompts
-from .scenarios import normalize
+from .scenarios import bind, catalog_block
 from .diff import diff_configs, is_empty, summarize
 from .llm import LLM
 
@@ -40,9 +40,11 @@ def _fill_defaults(new: dict, old: Optional[dict]) -> dict:
     return new
 
 
-def build_context_block(guidelines: str, config: Optional[dict], evidence: Optional[str]) -> str:
+def build_context_block(guidelines: str, config: Optional[dict], evidence: Optional[str],
+                        requirements: Optional[list[dict]] = None) -> str:
     parts = [
         "CLIENT GUIDELINES (the spec):\n" + (guidelines.strip() or "(none provided yet)"),
+        "REQUIREMENTS (the catalog tests reference by id):\n" + (catalog_block(requirements) if requirements else "(empty)"),
         "CURRENT AGENT:\n" + (json.dumps(config, indent=2) if config and config.get("nodes") else "(empty: no agent yet)"),
     ]
     if config and config.get("nodes"):
@@ -64,12 +66,13 @@ async def propose(
     guidelines: str = "",
     history: Optional[list[dict]] = None,
     evidence: Optional[str] = None,
+    requirements: Optional[list[dict]] = None,
 ) -> dict:
     """Ask the Copilot for a change. Returns a proposal dict:
     {reply, summary, changes, agent|None, diff, diff_summary, lint, scenarios, open_questions}"""
     messages = [
         {"role": "system", "content": prompts.AUTHOR_SYSTEM},
-        {"role": "user", "content": build_context_block(guidelines, config, evidence)},
+        {"role": "user", "content": build_context_block(guidelines, config, evidence, requirements)},
         {"role": "assistant", "content": '{"reply": "Got it. I have the guidelines and the current agent loaded.", "agent": null}'},
     ]
     for h in (history or [])[-8:]:
@@ -96,7 +99,7 @@ async def propose(
         "reply": out.get("reply") or "",
         "summary": out.get("summary"),
         "changes": out.get("changes") or [],
-        "scenarios": [normalize(x) for x in (out.get("scenarios") or [])[:2] if isinstance(x, dict) and x.get("caller")],
+        "scenarios": [b for b in (bind(x, requirements or []) for x in (out.get("scenarios") or [])[:2]) if b],
         "open_questions": out.get("open_questions") or [],
         "agent": None, "diff": None, "diff_summary": None, "lint": [],
     }
