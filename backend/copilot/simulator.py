@@ -8,6 +8,8 @@
 
 import asyncio
 import json
+
+from loguru import logger
 from typing import Optional
 
 from agent_builder import AgentConfig
@@ -135,6 +137,7 @@ async def run_scenario(llm: LLM, config: dict, scenario: dict, guidelines: str) 
         verdict = await judge(llm, scenario, sim, guidelines)
         return {"scenario_id": scenario.get("id"), "name": scenario["name"], **verdict, **sim}
     except Exception as e:  # one broken scenario must not sink the whole run
+        logger.warning(f"Scenario '{scenario.get('name')}' could not run: {e!r}")
         return {"scenario_id": scenario.get("id"), "name": scenario["name"], "passed": False,
                 "error": str(e), "checks": [], "summary": f"Simulation failed: {e}",
                 "transcript": [], "path": [], "transitions": [], "ended": "error"}

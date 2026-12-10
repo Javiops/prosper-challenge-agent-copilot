@@ -18,8 +18,10 @@ export function Transcript({ turns }: { turns: Turn[] }) {
 export function RunSummary({ run }: { run: TestRun }) {
   const passed = run.results.filter((r) => r.passed).length
   const before = run.baseline?.filter((r) => r.passed).length
+  const errors = [...new Set([...run.results, ...(run.baseline ?? [])].map((r) => r.error).filter(Boolean))]
   return (
     <div className="run-summary">
+      {errors.length > 0 && <div className="error-box">Some simulations could not run, so their ✖ is not a real failure: {errors.slice(0, 2).join(' · ')}</div>}
       <strong>{passed}/{run.results.length} passing</strong>
       {before !== undefined && <span className="muted"> (current version: {before}/{run.baseline!.length})</span>}
       {run.baseline && (run.trials ?? 1) === 1 && <div className="muted">One simulated call per scenario: LLM conversations vary, so re-run (or use 3 runs per scenario in Tests) before trusting a single flip.</div>}
@@ -29,6 +31,7 @@ export function RunSummary({ run }: { run: TestRun }) {
           return (
             <li key={r.name} className={r.passed ? 'ok' : 'ko'}>
               {r.passed ? '✔' : '✖'} {r.name}{(r.trials ?? 1) > 1 && <span className="muted"> · {r.wins}/{r.trials} runs</span>}
+              {r.error && <span className="muted small"> · error</span>}
               {b && b.passed !== r.passed && <span className={`pill ${r.passed ? 'pill-added' : 'pill-removed'}`}>{r.passed ? 'now passes' : 'now fails'}</span>}
             </li>
           )
