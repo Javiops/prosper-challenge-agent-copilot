@@ -9,10 +9,16 @@
 #   example_flow.json  ->  AgentBuilder  ->  Pipecat Flows graph  ->  FlowManager
 #
 # Run:  python bot.py   then open http://localhost:7860/client
+#       (standalone, runs example_flow.json with Pipecat's prebuilt client)
+#
+# The Agent Studio (server.py) reuses `run_bot` to place test calls against
+# whatever agent is open in the editor, and records each call for the Copilot.
 #
 
 import os
+import time
 from pathlib import Path
+from typing import Awaitable, Callable, Optional
 
 from dotenv import load_dotenv
 from loguru import logger
@@ -50,8 +56,15 @@ transport_params = {
 }
 
 
+# Called once when a call ends with: transcript messages + the node path taken.
+CallEndHook = Callable[[dict], Awaitable[None]]
+
+
 async def run_bot(
-    transport: BaseTransport, runner_args: RunnerArguments, builder: AgentBuilder
+    transport: BaseTransport,
+    runner_args: RunnerArguments,
+    builder: AgentBuilder,
+    on_call_end: Optional[CallEndHook] = None,
 ) -> None:
     config = builder.config
     logger.info(f"Starting '{config.name}' with {len(config.nodes)} nodes")
@@ -94,10 +107,38 @@ async def run_bot(
         transport=transport,
     )
 
+    # Track the path through the graph and stream it to the client UI (RTVI
+    # server messages), so the editor can highlight the live node.
+    started_at = time.time()
+    path = [{"node": config.initial_node, "at": 0.0, "msg_index": 0}]
+    transitions: list[dict] = []
+
+    async def on_transition(source, edge, args):
+        t = round(time.time() - started_at, 1)
+        path.append({"node": edge.target, "at": t, "msg_index": len(context.get_messages())})
+        transitions.append(
+            {"from": source, "function": edge.function, "to": edge.target, "args": args, "at": t}
+        )
+        try:
+            await worker.rtvi.send_server_message(
+                {"type": "node_changed", "node": edge.target, "from": source,
+                 "function": edge.function, "args": args}
+            )
+        except Exception as e:
+            logger.debug(f"Could not notify client of transition: {e}")
+
+    builder.on_transition = on_transition
+
     @transport.event_handler("on_client_connected")
     async def on_client_connected(transport, client):
         logger.info("Client connected — starting flow at initial node")
         await flow_manager.initialize(builder.build_initial_node())
+        try:
+            await worker.rtvi.send_server_message(
+                {"type": "node_changed", "node": config.initial_node, "from": None}
+            )
+        except Exception:
+            pass
 
     @transport.event_handler("on_client_disconnected")
     async def on_client_disconnected(transport, client):
@@ -106,7 +147,42 @@ async def run_bot(
 
     runner = WorkerRunner(handle_sigint=runner_args.handle_sigint)
     await runner.add_workers(worker)
-    await runner.run()
+    try:
+        await runner.run()
+    finally:
+        if on_call_end:
+            try:
+                await on_call_end(
+                    {
+                        "messages": _transcript(context, path),
+                        "path": path,
+                        "transitions": transitions,
+                        "state": dict(flow_manager.state),
+                        "duration_secs": round(time.time() - started_at, 1),
+                    }
+                )
+            except Exception as e:
+                logger.warning(f"Failed to record call: {e}")
+
+
+def _transcript(context: LLMContext, path: list[dict]) -> list[dict]:
+    """User/assistant turns of the call, without system/tool plumbing. Agent turns
+    are tagged with the node they were spoken in (so reviews can point at it)."""
+    out = []
+    for i, m in enumerate(context.get_messages()):
+        if not isinstance(m, dict):
+            continue
+        role, content = m.get("role"), m.get("content")
+        if role not in ("user", "assistant") or not content:
+            continue
+        if isinstance(content, list):
+            content = " ".join(p.get("text", "") for p in content if isinstance(p, dict))
+        if content.strip():
+            turn = {"role": "agent" if role == "assistant" else "caller", "text": content.strip()}
+            if role == "assistant":
+                turn["node"] = next((p["node"] for p in reversed(path) if p["msg_index"] <= i), None)
+            out.append(turn)
+    return out
 
 
 async def bot(runner_args: RunnerArguments):

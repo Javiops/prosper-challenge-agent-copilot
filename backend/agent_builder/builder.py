@@ -11,26 +11,32 @@
 
 import json
 from pathlib import Path
-from typing import Union
+from typing import Awaitable, Callable, Optional, Union
 
 from loguru import logger
 from pipecat_flows import FlowManager, FlowsFunctionSchema, NodeConfig
 
 from .schema import AgentConfig, Edge, Node
+from .validation import lint
+
+# Called on every transition: (from_node, edge, collected_args). Lets the runtime
+# (e.g. the test-call UI) observe where the conversation is in the graph.
+TransitionHook = Callable[[str, Edge, dict], Awaitable[None]]
 
 
 class AgentBuilder:
     """Builds a runnable Pipecat Flows graph from a declarative AgentConfig."""
 
-    def __init__(self, config: AgentConfig):
+    def __init__(self, config: AgentConfig, on_transition: Optional[TransitionHook] = None):
         self.config = config
+        self.on_transition = on_transition
         self._nodes_by_name = {n.name: n for n in config.nodes}
         self._validate()
 
     # ---- loading -----------------------------------------------------------
     @classmethod
-    def from_dict(cls, data: dict) -> "AgentBuilder":
-        return cls(AgentConfig.from_dict(data))
+    def from_dict(cls, data: dict, **kwargs) -> "AgentBuilder":
+        return cls(AgentConfig.from_dict(data), **kwargs)
 
     @classmethod
     def from_json(cls, path: Union[str, Path]) -> "AgentBuilder":
@@ -39,20 +45,11 @@ class AgentBuilder:
 
     # ---- validation --------------------------------------------------------
     def _validate(self) -> None:
-        names = set(self._nodes_by_name)
-        if not names:
-            raise ValueError("Agent has no nodes.")
-        if self.config.initial_node not in names:
-            raise ValueError(
-                f"initial_node '{self.config.initial_node}' is not a defined node."
-            )
-        for node in self.config.nodes:
-            for edge in node.edges:
-                if edge.target not in names:
-                    raise ValueError(
-                        f"Edge '{edge.function}' in node '{node.name}' targets "
-                        f"unknown node '{edge.target}'."
-                    )
+        """Raise on the first blocking error. Warnings (unreachable nodes, dead
+        ends...) don't block a run; the editor surfaces them via `lint()`."""
+        errors = [i for i in lint(self.config) if i.level == "error"]
+        if errors:
+            raise ValueError(errors[0].message)
 
     # ---- compilation -------------------------------------------------------
     def build_initial_node(self) -> NodeConfig:
@@ -64,7 +61,7 @@ class AgentBuilder:
             "name": node.name,
             "role_message": node.role_message or self.config.persona,
             "task_messages": node.task_messages,
-            "functions": [self._make_edge_function(edge) for edge in node.edges],
+            "functions": [self._make_edge_function(edge, node.name) for edge in node.edges],
         }
         if node.pre_actions:
             node_config["pre_actions"] = node.pre_actions
@@ -75,11 +72,16 @@ class AgentBuilder:
             node_config["post_actions"] = [{"type": "end_conversation"}]
         return node_config
 
-    def _make_edge_function(self, edge: Edge) -> FlowsFunctionSchema:
+    def _make_edge_function(self, edge: Edge, source: str = "") -> FlowsFunctionSchema:
         async def handler(args: dict, flow_manager: FlowManager):
             # Persist what the caller gave us so later nodes can use it.
             flow_manager.state.update(args)
             logger.info(f"[{edge.function}] -> {edge.target} | collected: {args}")
+            if self.on_transition:
+                try:
+                    await self.on_transition(source, edge, dict(args))
+                except Exception as e:  # observers must never break the call
+                    logger.warning(f"on_transition hook failed: {e}")
             next_node = self._make_node(self._nodes_by_name[edge.target])
             return {"status": "success", **args}, next_node
 
