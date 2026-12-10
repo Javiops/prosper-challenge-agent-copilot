@@ -411,14 +411,27 @@ async def copilot_fix(agent_id: str, body: FixBody):
     pairs = [_find_issue(agent_id, i) for i in body.issue_ids]
     config = body.config or _current(agent)
     guidelines = agent.get("guidelines", "")
+    # One regression scenario per call (not per issue): several issues from the
+    # same call describe one situation, and one simulated caller covers them all.
+    by_call: dict[str, tuple[dict, list[dict]]] = {}
+    for iss, call in pairs:
+        by_call.setdefault(call["id"], (call, []))[1].append(iss)
+    merged = [
+        (call, issues[0] if len(issues) == 1 else {
+            "title": "; ".join(i["title"] for i in issues),
+            "evidence": "\n".join(i.get("evidence", "") for i in issues),
+            "fix": "\n".join(i.get("fix", "") for i in issues),
+        })
+        for call, issues in by_call.values()
+    ]
     proposal, regressions = await asyncio.gather(
         reviewer.propose_fix(llm, pairs, config, guidelines),
-        asyncio.gather(*(reviewer.scenario_from_call(llm, call, iss) for iss, call in pairs)),
+        asyncio.gather(*(reviewer.scenario_from_call(llm, call, iss) for call, iss in merged)),
     )
     # Regression scenarios reproduce the production calls; the Copilot's own
     # scenarios (if any) are extra. Both are offered to the user with the fix.
     proposal["scenarios"] = [
-        {**s, "origin": f"call:{call['id']}"} for s, (_, call) in zip(regressions, pairs) if s.get("caller")
+        {**s, "origin": f"call:{call['id']}"} for s, (call, _) in zip(regressions, merged) if s.get("caller")
     ] + [{**s, "origin": "copilot"} for s in proposal.get("scenarios", [])]
     proposal["resolves"] = body.issue_ids
     return proposal
