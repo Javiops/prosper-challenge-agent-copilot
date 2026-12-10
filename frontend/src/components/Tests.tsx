@@ -1,0 +1,106 @@
+import { useState } from 'react'
+import type { Scenario, ScenarioResult, TestRun, Turn } from '../types'
+
+export function Transcript({ turns }: { turns: Turn[] }) {
+  return (
+    <div className="transcript">
+      {turns.map((t, i) => (
+        <div key={i} className={`bubble bubble-${t.role}`}>
+          {t.role === 'agent' && t.node && <span className="bubble-node">{t.node}</span>}
+          {t.text}
+        </div>
+      ))}
+    </div>
+  )
+}
+
+export function RunSummary({ run }: { run: TestRun }) {
+  const passed = run.results.filter((r) => r.passed).length
+  const before = run.baseline?.filter((r) => r.passed).length
+  return (
+    <div className="run-summary">
+      <strong>{passed}/{run.results.length} passing</strong>
+      {before !== undefined && <span className="muted"> (current version: {before}/{run.baseline!.length})</span>}
+      <ul>
+        {run.results.map((r) => {
+          const b = run.baseline?.find((x) => x.scenario_id === r.scenario_id && x.name === r.name)
+          return (
+            <li key={r.name} className={r.passed ? 'ok' : 'ko'}>
+              {r.passed ? '✔' : '✖'} {r.name}
+              {b && b.passed !== r.passed && <span className={`pill ${r.passed ? 'pill-added' : 'pill-removed'}`}>{r.passed ? 'fixed' : 'regressed'}</span>}
+            </li>
+          )
+        })}
+      </ul>
+    </div>
+  )
+}
+
+type Props = {
+  scenarios: Scenario[]
+  lastRun?: TestRun
+  busy: string | null
+  hasGuidelines: boolean
+  onGenerate: () => void
+  onRun: (ids?: string[]) => void
+  onDelete: (id: string) => void
+  onAdd: (s: { name: string; caller: string; expected: string }) => void
+}
+
+export default function Tests(p: Props) {
+  const [open, setOpen] = useState<string | null>(null)
+  const [adding, setAdding] = useState(false)
+  const [draft, setDraft] = useState({ name: '', caller: '', expected: '' })
+  const result = (s: Scenario): ScenarioResult | undefined => p.lastRun?.results.find((r) => r.scenario_id === s.id)
+
+  return (
+    <div className="panel-body">
+      <p className="muted small">Scenarios are tests: an LLM plays the caller against the agent graph (same runtime rules as a real call), and a judge checks the expected behaviour. Run them before shipping a change.</p>
+      <div className="toolbar">
+        <button className="btn btn-primary btn-sm" disabled={!!p.busy || !p.scenarios.length} onClick={() => p.onRun()}>Run all ({p.scenarios.length})</button>
+        <button className="btn btn-sm" disabled={!!p.busy || !p.hasGuidelines} onClick={p.onGenerate} title={p.hasGuidelines ? '' : 'Add guidelines in Agent settings first'}>Generate from guidelines</button>
+        <button className="btn btn-sm btn-ghost" onClick={() => setAdding((a) => !a)}>+ Write one</button>
+      </div>
+      {p.busy && <div className="thinking small">{p.busy}</div>}
+      {p.lastRun && <div className="small muted">Last run on {p.lastRun.target}: {p.lastRun.results.filter((r) => r.passed).length}/{p.lastRun.results.length} passing</div>}
+      {adding && (
+        <form className="card" onSubmit={(e) => { e.preventDefault(); p.onAdd(draft); setDraft({ name: '', caller: '', expected: '' }); setAdding(false) }}>
+          <input placeholder="Name" value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} required />
+          <textarea rows={3} placeholder="Caller: You are … (who they are, what they want, how they behave)" value={draft.caller} onChange={(e) => setDraft({ ...draft, caller: e.target.value })} required />
+          <textarea rows={2} placeholder="Expected behaviour" value={draft.expected} onChange={(e) => setDraft({ ...draft, expected: e.target.value })} required />
+          <button className="btn btn-sm btn-primary">Add scenario</button>
+        </form>
+      )}
+      <ul className="scenario-list">
+        {p.scenarios.map((s) => {
+          const r = result(s)
+          return (
+            <li key={s.id} className="card">
+              <div className="card-head" onClick={() => setOpen(open === s.id ? null : s.id)}>
+                <span className={r ? (r.passed ? 'ok' : 'ko') : 'muted'}>{r ? (r.passed ? '✔' : '✖') : '○'}</span>
+                <strong>{s.name}</strong>
+                <span className="pill">{s.origin.startsWith('call:') ? 'from call' : s.origin}</span>
+                <span className="spacer" />
+                <button className="btn btn-sm btn-ghost" disabled={!!p.busy} onClick={(e) => { e.stopPropagation(); p.onRun([s.id]) }}>Run</button>
+                <button className="btn btn-sm btn-ghost" onClick={(e) => { e.stopPropagation(); p.onDelete(s.id) }}>✕</button>
+              </div>
+              {open === s.id && (
+                <div className="card-body">
+                  <div className="small"><strong>Caller:</strong> {s.caller}</div>
+                  <div className="small"><strong>Expected:</strong> {s.expected}</div>
+                  {r && (
+                    <>
+                      <div className="small"><strong>Result:</strong> {r.summary} <span className="muted">(path: {r.path.join(' → ')}; ended: {r.ended})</span></div>
+                      <ul className="checks">{r.checks.map((c, i) => <li key={i} className={c.passed ? 'ok' : 'ko'}>{c.passed ? '✔' : '✖'} {c.check}{c.note && <span className="muted"> · {c.note}</span>}</li>)}</ul>
+                      <Transcript turns={r.transcript} />
+                    </>
+                  )}
+                </div>
+              )}
+            </li>
+          )
+        })}
+      </ul>
+    </div>
+  )
+}

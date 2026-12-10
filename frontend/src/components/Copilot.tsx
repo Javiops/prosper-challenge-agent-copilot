@@ -1,0 +1,110 @@
+import { useEffect, useRef, useState } from 'react'
+import type { Proposal, TestRun } from '../types'
+import { RunSummary } from './Tests'
+
+export type ChatMsg = { role: 'user' | 'assistant'; content: string; proposal?: Proposal; error?: boolean }
+
+type Props = {
+  messages: ChatMsg[]
+  busy: string | null
+  hasAgentNodes: boolean
+  hasGuidelines: boolean
+  openIssues: number
+  proposal: Proposal | null
+  proposalRun: TestRun | null
+  onSend: (text: string) => void
+  onAccept: () => void
+  onReject: () => void
+  onRunTests: () => void
+  onGoToCalls: () => void
+}
+
+const SUGGESTIONS = [
+  'Build the agent from the guidelines',
+  'What does the guidelines ask for that this agent doesn\'t cover yet?',
+  'Add a transfer to the front desk when the caller asks for a person',
+  'Make the agent continue in Spanish if the caller speaks Spanish',
+]
+
+export default function Copilot(p: Props) {
+  const [text, setText] = useState('')
+  const end = useRef<HTMLDivElement>(null)
+  useEffect(() => { end.current?.scrollIntoView({ behavior: 'smooth' }) }, [p.messages, p.busy])
+  const send = (t: string) => { if (t.trim() && !p.busy) { p.onSend(t.trim()); setText('') } }
+
+  return (
+    <div className="copilot">
+      <div className="chat">
+        {p.messages.length === 0 && (
+          <div className="chat-empty">
+            <h3>Agent Copilot</h3>
+            <p>Describe what the agent should do, paste the client's guidelines, or ask for a change. I propose a change set you review on the canvas, then I verify it with simulated calls before it ships.</p>
+            {p.openIssues > 0 && <button className="btn btn-sm" onClick={p.onGoToCalls}>⚠ {p.openIssues} open issues from calls: review them</button>}
+            <div className="chips">
+              {SUGGESTIONS.filter((_, i) => i > 0 || p.hasGuidelines).map((s) => <button key={s} className="chip" onClick={() => send(s)}>{s}</button>)}
+            </div>
+          </div>
+        )}
+        {p.messages.map((m, i) => (
+          <div key={i} className={`msg msg-${m.role} ${m.error ? 'msg-error' : ''}`}>
+            <div className="msg-text">{m.content}</div>
+            {m.proposal && <ProposalCard proposal={m.proposal} active={p.proposal === m.proposal} run={p.proposal === m.proposal ? p.proposalRun : null}
+              busy={p.busy} onAccept={p.onAccept} onReject={p.onReject} onRunTests={p.onRunTests} />}
+          </div>
+        ))}
+        {p.busy && <div className="msg msg-assistant"><div className="msg-text thinking">{p.busy}</div></div>}
+        <div ref={end} />
+      </div>
+      <form className="chat-input" onSubmit={(e) => { e.preventDefault(); send(text) }}>
+        <textarea rows={3} value={text} placeholder={p.hasAgentNodes ? 'Ask for a change, e.g. "collect date of birth before booking"…' : 'Describe the agent or paste guidelines…'}
+          onChange={(e) => setText(e.target.value)}
+          onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(text) } }} />
+        <button className="btn btn-primary" disabled={!!p.busy || !text.trim()}>Send</button>
+      </form>
+    </div>
+  )
+}
+
+function ProposalCard({ proposal, active, run, busy, onAccept, onReject, onRunTests }: {
+  proposal: Proposal; active: boolean; run: TestRun | null; busy: string | null
+  onAccept: () => void; onReject: () => void; onRunTests: () => void
+}) {
+  if (!proposal.agent || !proposal.diff) {
+    return proposal.open_questions.length ? <OpenQuestions items={proposal.open_questions} /> : null
+  }
+  const d = proposal.diff
+  const errors = proposal.lint.filter((l) => l.level === 'error')
+  return (
+    <div className={`proposal ${active ? 'proposal-active' : 'proposal-closed'}`}>
+      <div className="proposal-title">{proposal.summary ?? 'Proposed change'} <span className="muted">· {proposal.diff_summary}</span></div>
+      {proposal.changes.length > 0 && <ul className="changes">{proposal.changes.map((c, i) => <li key={i}>{c}</li>)}</ul>}
+      <div className="diff-tags">
+        {d.nodes_added.map((n) => <span key={`a${n}`} className="pill pill-added">+ {n}</span>)}
+        {Object.keys(d.nodes_changed).map((n) => <span key={`c${n}`} className="pill pill-changed">~ {n}</span>)}
+        {d.nodes_removed.map((n) => <span key={`r${n}`} className="pill pill-removed">− {n}</span>)}
+        {d.edges_added.filter((e) => !d.nodes_added.includes(e.node)).map((e) => <span key={`ea${e.node}${e.function}`} className="pill pill-added mono">+ {e.node}.{e.function} → {e.target}</span>)}
+        {d.edges_removed.map((e) => <span key={`er${e.node}${e.function}`} className="pill pill-removed mono">− {e.node}.{e.function}</span>)}
+        {d.agent.map((f) => <span key={f} className="pill pill-changed">~ agent.{f}</span>)}
+      </div>
+      {proposal.lint.length > 0 && <div className="small muted">{proposal.lint.length} lint note(s){errors.length ? `, ${errors.length} error(s)` : ''}</div>}
+      {proposal.scenarios.length > 0 && (
+        <div className="small"><strong>Tests that come with it:</strong> {proposal.scenarios.map((s) => s.name).join(' · ')}</div>
+      )}
+      {proposal.open_questions.length > 0 && <OpenQuestions items={proposal.open_questions} />}
+      {run && <RunSummary run={run} />}
+      {active ? (
+        <div className="proposal-actions">
+          <button className="btn btn-primary btn-sm" disabled={!!busy || errors.length > 0} onClick={onAccept}>Accept as new version</button>
+          <button className="btn btn-sm" disabled={!!busy} onClick={onRunTests}>{run ? 'Re-run tests' : 'Verify with simulated calls'}</button>
+          <button className="btn btn-sm btn-ghost" disabled={!!busy} onClick={onReject}>Reject</button>
+        </div>
+      ) : <div className="small muted">Closed</div>}
+    </div>
+  )
+}
+
+function OpenQuestions({ items }: { items: string[] }) {
+  return (
+    <div className="open-q"><strong>Ask the client:</strong><ul>{items.map((q, i) => <li key={i}>{q}</li>)}</ul></div>
+  )
+}
