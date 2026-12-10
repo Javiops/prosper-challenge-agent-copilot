@@ -388,6 +388,7 @@ export default function App() {
           {tab === 'tests' && <Tests trials={trials} onTrials={setTrials} scenarios={agent.scenarios} lastRun={agent.last_test_run} busy={busy.tests} hasGuidelines={!!guidelines.trim()}
             onGenerate={generateScenarios} onRun={runTests}
             onDelete={async (id) => setAgent({ ...agent, scenarios: await api.deleteScenario(agent.id, id) })}
+            onEdit={async (id, patch) => setAgent({ ...agent, scenarios: await api.editScenario(agent.id, id, patch) })}
             onReviewSuite={() => api.reviewSuite(agent.id).then((r) => r.findings)}
             onAdd={async (s) => setAgent({ ...agent, scenarios: await api.addScenarios(agent.id, [{ ...s, origin: 'manual' }]) })} />}
           {tab === 'history' && <History versions={agent.versions} current={agent.version} onPreview={previewVersion}

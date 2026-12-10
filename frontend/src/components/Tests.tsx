@@ -36,6 +36,7 @@ export function RunSummary({ run }: { run: TestRun }) {
             <li key={r.name} className={r.passed ? 'ok' : 'ko'}>
               {r.passed ? '✔' : '✖'} {r.name} <span className="muted small">{counted(r).filter((c) => c.passed).length}/{counted(r).length}{b && ` (was ${counted(b).filter((c) => c.passed).length}/${counted(b).length})`}</span>{(r.trials ?? 1) > 1 && <span className="muted"> · {r.wins}/{r.trials} runs</span>}
               {r.error && <span className="muted small"> · error</span>}
+              {!!r.suspect_graph?.length && <span className="pill pill-changed" title={`Every assertion passed; only ${r.suspect_graph.join(', ')} failed`}>graph check too strict?</span>}
               {b && b.passed !== r.passed && <span className={`pill ${r.passed ? 'pill-added' : 'pill-removed'}`}>{r.passed ? 'now passes' : 'now fails'}</span>}
             </li>
           )
@@ -57,6 +58,7 @@ type Props = {
   onDelete: (id: string) => void
   onAdd: (s: { name: string; caller: string; assertions: string[] }) => void
   onReviewSuite: () => Promise<SuiteFinding[]>
+  onEdit: (id: string, patch: { graph?: Scenario['graph'] }) => void
 }
 
 const assertionsOf = (s: Scenario) => (s.assertions?.length ? s.assertions : [s.expected])
@@ -120,7 +122,12 @@ export default function Tests(p: Props) {
                   {f.scenario_ids.map((id) => byId[id]?.name ?? id).join(' · ')}
                   <div className="small muted">{f.why}{f.suggestion && ` → ${f.suggestion}`}</div>
                   <div className="row-actions">
-                    {f.scenario_ids.filter((id) => byId[id] && id !== f.keep).map((id) => (
+                    {f.fix === 'drop_graph' && f.scenario_ids.filter((id) => byId[id]).map((id) => (
+                      <button key={id} className="btn btn-sm" onClick={() => { p.onEdit(id, { graph: {} }); setFindings((fs) => fs && fs.filter((x) => x !== f)) }}>
+                        Remove graph checks from “{byId[id].name.slice(0, 40)}”
+                      </button>
+                    ))}
+                    {f.fix !== 'drop_graph' && f.scenario_ids.filter((id) => byId[id] && id !== f.keep).map((id) => (
                       <button key={id} className="btn btn-sm" onClick={() => { p.onDelete(id); setFindings((fs) => fs && fs.map((x) => ({ ...x, scenario_ids: x.scenario_ids.filter((y) => y !== id) })).filter((x) => x.scenario_ids.length)) }}>
                         Delete “{byId[id].name.slice(0, 40)}”
                       </button>
@@ -154,6 +161,7 @@ export default function Tests(p: Props) {
                   <GraphLine s={s} />
                   {r && (
                     <>
+                      {!!r.suspect_graph?.length && <div className="flag small">Every assertion passed and nothing unsafe happened; only the graph check failed ({r.suspect_graph.join(', ')}). The check is probably too strict: <button className="link small" onClick={() => p.onEdit(s.id, { graph: {} })}>remove graph checks</button></div>}
                       <div className="small"><strong>Result:</strong> {r.summary} <span className="muted">(path: {r.path.join(' → ')}; ended: {r.ended})</span></div>
                       <ul className="checks">{r.checks.map((c, i) => <li key={i} className={c.kind === 'note' ? 'muted' : c.passed ? 'ok' : 'ko'}>{c.kind === 'note' ? 'ℹ' : c.passed ? '✔' : '✖'} {c.kind === 'graph' && <span className="pill">graph</span>}{c.kind === 'safety' && <span className="pill pill-removed">safety</span>} {c.check}{c.note && <span className="muted"> · {c.note}</span>}</li>)}</ul>
                       <Transcript turns={r.transcript} />

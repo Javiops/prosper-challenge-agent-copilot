@@ -32,8 +32,10 @@ def _failure_report(results: list[dict]) -> str:
         transcript = format_transcript(r.get("transcript", []))
         if len(transcript) > 2500:
             transcript = transcript[:2500] + "\n  ..."
+        caveat = ("\nNOTE: every assertion passed; only a graph check failed, which may be too strict. "
+                  "Do not change the agent just to take a specific path.\n") if r.get("suspect_graph") else ""
         parts.append(
-            f"FAILED: {r['name']}\nJudge: {r.get('summary', '')}\n{checks}\n"
+            f"FAILED: {r['name']}\nJudge: {r.get('summary', '')}\n{checks}{caveat}\n"
             f"Path: {' -> '.join(r.get('path', []))} (ended: {r.get('ended')})\nTranscript:\n{transcript}"
         )
     return "\n\n---\n\n".join(parts)

@@ -182,3 +182,10 @@ def test_graph_checks_are_deterministic():
 def test_legacy_expected_is_split_into_assertions():
     s = normalize({"name": "x", "caller": "c", "expected": "Agent asks DOB. Agent asks if new; never books"})
     assert s["assertions"] == ["Agent asks DOB", "Agent asks if new", "never books"]
+
+
+def test_suspect_graph_check_becomes_a_finding():
+    scenarios = [{"id": "s1", "name": "Dosing", "caller": "c", "assertions": ["Declines advice"], "graph": {"avoid": ["confirm"]}}]
+    run = {"results": [{"scenario_id": "s1", "suspect_graph": ["Never enters node confirm"]}]}
+    f = reviewer.suspect_graph_findings(scenarios, run)
+    assert f[0]["kind"] == "overconstrained" and f[0]["fix"] == "drop_graph" and "confirm" in f[0]["why"]

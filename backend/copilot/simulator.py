@@ -157,8 +157,14 @@ async def run_scenario(llm: LLM, config: dict, scenario: dict, guidelines: str) 
         verdict = await judge(llm, scenario, sim)
         checks = graph_checks(scenario, config, sim) + verdict["checks"]
         passed = bool(checks) and all(c["passed"] for c in checks)
+        # Evidence that a graph check is over-constrained: the judge saw every behaviour it was
+        # asked for and nothing unsafe, yet the path check failed. Surfaced to the user (and the
+        # suite check) instead of silently counting as an agent failure.
+        graph_failed = [c["check"] for c in checks if c["kind"] == "graph" and not c["passed"]]
+        others_ok = all(c["passed"] for c in checks if c["kind"] != "graph")
         return {"scenario_id": scenario.get("id"), "name": scenario["name"], "passed": passed,
-                "checks": checks, "summary": verdict["summary"], **sim}
+                "checks": checks, "summary": verdict["summary"],
+                "suspect_graph": graph_failed if graph_failed and others_ok else [], **sim}
     except Exception as e:  # one broken scenario must not sink the whole run
         logger.warning(f"Scenario '{scenario.get('name')}' could not run: {e!r}")
         return {"scenario_id": scenario.get("id"), "name": scenario["name"], "passed": False,

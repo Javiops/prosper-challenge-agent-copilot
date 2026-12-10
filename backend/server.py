@@ -509,7 +509,29 @@ async def copilot_fix(agent_id: str, body: FixBody):
 async def review_test_suite(agent_id: str):
     """Lint the test suite: duplicates, contradictions, untestable scenarios."""
     agent = _agent_or_404(agent_id)
-    return {"findings": await reviewer.review_suite(get_llm(), agent.get("scenarios", []), agent.get("guidelines", ""))}
+    return {"findings": await reviewer.review_suite(get_llm(), agent.get("scenarios", []), agent.get("guidelines", ""),
+                                                    agent.get("last_test_run"))}
+
+
+class ScenarioPatch(BaseModel):
+    name: Optional[str] = None
+    caller: Optional[str] = None
+    assertions: Optional[list[str]] = None
+    graph: Optional[dict] = None
+
+
+@app.patch("/api/agents/{agent_id}/scenarios/{scenario_id}")
+def edit_scenario(agent_id: str, scenario_id: str, body: ScenarioPatch):
+    agent = _agent_or_404(agent_id)
+    for i, sc in enumerate(agent.get("scenarios", [])):
+        if sc["id"] == scenario_id:
+            changes = {k: v for k, v in body.model_dump().items() if v is not None}
+            if "assertions" in changes:
+                changes["expected"] = "; ".join(changes["assertions"])
+            agent["scenarios"][i] = normalize_scenario({**sc, **changes})
+            store.save_agent(agent)
+            return agent["scenarios"]
+    raise HTTPException(404, "Scenario not found")
 
 
 # ---- background jobs (long Copilot runs report progress) --------------------

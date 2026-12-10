@@ -37,6 +37,7 @@ export const api = {
 
   addScenarios: (id: string, scenarios: NewScenario[]) => req<Scenario[]>('POST', `/api/agents/${id}/scenarios`, scenarios),
   reviewSuite: (id: string) => req<{ findings: SuiteFinding[] }>('POST', `/api/agents/${id}/scenarios/review`),
+  editScenario: (id: string, sid: string, patch: Partial<Pick<Scenario, 'name' | 'caller' | 'assertions' | 'graph'>>) => req<Scenario[]>('PATCH', `/api/agents/${id}/scenarios/${sid}`, patch),
   deleteScenario: (id: string, sid: string) => req<Scenario[]>('DELETE', `/api/agents/${id}/scenarios/${sid}`),
   generateScenarios: (id: string) => req<Scenario[]>('POST', `/api/agents/${id}/scenarios/generate`),
   runTests: (id: string, body: { config?: AgentConfig; scenario_ids?: string[]; compare_with_current?: boolean; trials?: number }) =>

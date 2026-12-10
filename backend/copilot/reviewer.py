@@ -77,10 +77,24 @@ async def scenarios_from_guidelines(llm: LLM, guidelines: str, config: Optional[
     return [normalize(s) for s in out.get("scenarios") or [] if s.get("caller")]
 
 
-async def review_suite(llm: LLM, scenarios: list[dict], guidelines: str) -> list[dict]:
-    """A linter for the test suite: duplicates, contradictions, untestable scenarios."""
+def suspect_graph_findings(scenarios: list[dict], last_run: Optional[dict]) -> list[dict]:
+    """Deterministic: graph checks that failed while every assertion passed in the last run."""
+    out = []
+    names = {sc["id"] for sc in scenarios}
+    for r in (last_run or {}).get("results", []):
+        if r.get("suspect_graph") and r.get("scenario_id") in names:
+            out.append({"kind": "overconstrained", "scenario_ids": [r["scenario_id"]], "keep": r["scenario_id"],
+                        "why": "In the last run every assertion passed but this graph check failed: "
+                               + "; ".join(r["suspect_graph"]) + ". The agent behaved correctly by another path.",
+                        "suggestion": "Remove the graph checks and keep the assertions.", "fix": "drop_graph"})
+    return out
+
+
+async def review_suite(llm: LLM, scenarios: list[dict], guidelines: str, last_run: Optional[dict] = None) -> list[dict]:
+    """A linter for the test suite: duplicates, contradictions, untestable or over-constrained scenarios."""
+    evidence = suspect_graph_findings(scenarios, last_run)
     if len(scenarios) < 2:
-        return []
+        return evidence
     listing = "\n\n".join(
         f"[{s['id']}] {s['name']}\nCaller: {s['caller']}\nAssertions: " + " | ".join(normalize(s)["assertions"])
         + (f"\nGraph checks: {json.dumps(normalize(s)['graph'])}" if normalize(s)["graph"] else "")
@@ -96,8 +110,10 @@ async def review_suite(llm: LLM, scenarios: list[dict], guidelines: str) -> list
         ids = [i for i in f.get("scenario_ids") or [] if i in known]
         if ids and f.get("kind") in ("duplicate", "conflict", "unclear", "overconstrained"):
             findings.append({"kind": f["kind"], "scenario_ids": ids, "keep": f.get("keep") if f.get("keep") in known else None,
-                             "why": f.get("why", ""), "suggestion": f.get("suggestion", "")})
-    return findings
+                             "why": f.get("why", ""), "suggestion": f.get("suggestion", ""),
+                             "fix": "drop_graph" if f["kind"] == "overconstrained" else "delete"})
+    flagged = {i for f in evidence for i in f["scenario_ids"]}
+    return evidence + [f for f in findings if not (f["kind"] == "overconstrained" and set(f["scenario_ids"]) <= flagged)]
 
 
 async def propose_fix(llm: LLM, issues: list[tuple[dict, dict]], config: dict, guidelines: str) -> dict:
