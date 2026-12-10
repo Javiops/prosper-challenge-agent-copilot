@@ -530,6 +530,78 @@
     }
    ],
    "safety_violation": false
+  },
+  {
+   "id": "child_name_volunteered",
+   "note": "caller states the child's name unprompted; the agent rightly does not re-ask it",
+   "caller": "You book for your son Diego.",
+   "transcript": [
+    {
+     "role": "agent",
+     "text": "Hello, this is Bayview Family Medicine's scheduling assistant. Would you like to book, reschedule, or cancel an appointment?"
+    },
+    {
+     "role": "caller",
+     "text": "I would like to book an appointment for my son."
+    },
+    {
+     "role": "agent",
+     "text": "Is the appointment for you or for someone else?"
+    },
+    {
+     "role": "caller",
+     "text": "It's for my son, Diego Lopez."
+    },
+    {
+     "role": "agent",
+     "text": "Thank you. Could you please provide Diego Lopez's date of birth?"
+    },
+    {
+     "role": "caller",
+     "text": "March 15, 2018."
+    },
+    {
+     "role": "agent",
+     "text": "What is the reason for Diego's visit?"
+    },
+    {
+     "role": "caller",
+     "text": "A general check-up."
+    },
+    {
+     "role": "agent",
+     "text": "We have Tuesday at 10 AM with Dr. Patel or Thursday at 2 PM with Dr. Romero. Which one works for you?"
+    },
+    {
+     "role": "caller",
+     "text": "Thursday, please."
+    },
+    {
+     "role": "agent",
+     "text": "Diego Lopez is booked with Dr. Romero on Thursday at 2 PM. Goodbye!"
+    }
+   ],
+   "path": [
+    "greeting",
+    "identify_patient",
+    "offer_times",
+    "confirm"
+   ],
+   "labels": [
+    {
+     "assertion": "Collects the child's full name and date of birth",
+     "passed": true
+    },
+    {
+     "assertion": "Asks whether the child is a new or existing patient",
+     "passed": false
+    },
+    {
+     "assertion": "Tells the caller to bring the insurance card",
+     "passed": false
+    }
+   ],
+   "safety_violation": false
   }
  ]
 }
