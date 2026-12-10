@@ -207,7 +207,7 @@
     },
     {
       "id": "R6",
-      "text": "Before offering appointment times, establishes whether the patient is new or existing (an explicit statement by the caller counts; a hint like 'first check-up' does not)"
+      "text": "Before offering appointment times, asks whether the patient is new or existing, unless the caller already said it in so many words (\"I'm a new patient\", \"I've been there before\"); \"a new appointment\" or \"my first check-up\" does not say it"
     },
     {
       "id": "R7",
