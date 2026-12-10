@@ -67,7 +67,7 @@ How to answer. Return ONLY a JSON object:
   "changes": [str],          // bullet list of the concrete changes and WHY (cite the guideline or call evidence)
   "agent": {{...}} | null,   // the COMPLETE new agent JSON, or null if no change is needed (questions, explanations)
   "scenarios": [             // 0-3 test scenarios that verify this change (simulated callers)
-    {{"name": str, "caller": str, "expected": str}}
+    {{"name": str, "caller": str, "expected": str}}  // name: a short plain-English sentence, e.g. "Parent books for child without giving DOB" (no snake_case)
   ],
   "open_questions": [str]    // things the guidelines leave ambiguous that the client should confirm (can be empty)
 }}
@@ -112,6 +112,7 @@ You turn a problematic production call into a reusable regression test for a voi
 Write a simulated caller that reproduces the same situation (same intent, same tricky behaviour, same
 key facts, new name is fine) and the expected behaviour that would have avoided the issue.
 Return ONLY JSON: {"name": str, "caller": str, "expected": str}
+"name" is a short plain-English sentence, e.g. "Chest pain caller is sent to 911" (no snake_case, no "regression_" prefix).
 "caller" is written in second person ("You are ..."), includes the facts the caller knows, and how they behave.
 """
 
