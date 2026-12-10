@@ -28,6 +28,7 @@ load_dotenv(Path(__file__).parent / ".env", override=True)
 
 from agent_builder import AgentBuilder, AgentConfig, lint  # noqa: E402
 from copilot import author, reviewer, simulator  # noqa: E402
+from copilot.autopilot import autopilot  # noqa: E402
 from copilot.diff import diff_configs, is_empty  # noqa: E402
 from store import Store, new_id, now  # noqa: E402
 
@@ -442,6 +443,70 @@ async def copilot_fix(agent_id: str, body: FixBody):
     ] + [{**s, "origin": "copilot"} for s in proposal.get("scenarios", [])]
     proposal["resolves"] = body.issue_ids
     return proposal
+
+
+# ---- background jobs (long Copilot runs report progress) --------------------
+JOBS: dict[str, dict] = {}
+
+
+def _start_job(kind: str, coro_fn) -> dict:
+    job = {"id": new_id("job"), "kind": kind, "status": "running", "events": [], "result": None, "error": None,
+           "created_at": now()}
+    JOBS[job["id"]] = job
+
+    async def emit(event: dict):
+        job["events"].append({**event, "at": now()})
+
+    async def runner():
+        try:
+            job["result"] = await coro_fn(emit)
+            job["status"] = "done"
+        except Exception as e:
+            logger.exception(f"{kind} job failed")
+            job["status"], job["error"] = "error", str(e)
+
+    job["task"] = asyncio.create_task(runner())
+    return job
+
+
+def _job_view(job: dict) -> dict:
+    return {k: v for k, v in job.items() if k != "task"}
+
+
+@app.get("/api/jobs/{job_id}")
+def get_job(job_id: str):
+    job = JOBS.get(job_id)
+    if not job:
+        raise HTTPException(404, "Job not found")
+    return _job_view(job)
+
+
+class AutopilotBody(BaseModel):
+    agent: dict                    # the proposal to start from
+    base: Optional[dict] = None    # the agent before the change (default: current version)
+    scenarios: list[dict] = []     # the proposal's own new scenarios (not saved yet)
+    goal: str = ""
+    max_rounds: int = 3
+
+
+@app.post("/api/agents/{agent_id}/copilot/autopilot")
+async def copilot_autopilot(agent_id: str, body: AutopilotBody):
+    agent = _agent_or_404(agent_id)
+    llm = get_llm()
+    base = body.base or _current(agent)
+    errors = [i for i in _check(body.agent) if i["level"] == "error"]
+    if errors:
+        raise HTTPException(422, errors[0]["message"])
+    known = {s["name"] for s in agent.get("scenarios", [])}
+    suite = agent.get("scenarios", []) + [
+        {"id": f"new{i}", **s} for i, s in enumerate(body.scenarios) if s.get("name") not in known and s.get("caller")
+    ]
+    if not suite:
+        raise HTTPException(400, "No test scenarios to run. Generate some from the guidelines first.")
+    rounds = max(1, min(body.max_rounds, 5))
+    job = _start_job("autopilot", lambda emit: autopilot(
+        llm, base, body.agent, suite, agent.get("guidelines", ""), emit, max_rounds=rounds, goal=body.goal))
+    return _job_view(job)
 
 
 # ---- WebRTC offer (test calls) ----------------------------------------------

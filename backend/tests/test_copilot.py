@@ -84,3 +84,45 @@ async def test_review_call_attributes_issues():
     r = await reviewer.review_call(llm, call, EXAMPLE, "g")
     assert r["issues"][0]["id"] == "call_x#1" and r["issues"][0]["status"] == "open"
     assert "CLIENT FLAG: bad" in llm.json_calls[0][1]["content"]
+
+
+@pytest.mark.asyncio
+async def test_autopilot_revises_until_tests_pass():
+    from copilot.autopilot import autopilot
+
+    first = copy.deepcopy(EXAMPLE)
+    first["persona"] += " v1"
+    second = copy.deepcopy(EXAMPLE)
+    second["persona"] += " v2"
+
+    def json_fn(messages):
+        sys_ = messages[0]["content"]
+        if sys_.startswith("You are the Agent Copilot"):
+            assert "FAILED:" in messages[1]["content"]  # failures are fed back
+            return {"reply": "fixed", "changes": ["did v2"], "agent": second}
+        raise AssertionError(sys_[:30])
+
+    # Judge passes only transcripts produced by the v2 persona: make the agent echo its persona.
+    class EchoLLM(FakeLLM):
+        async def chat(self, messages, tools=None, model=None, temperature=0.7):
+            if messages[0]["content"].startswith("You are role-playing"):
+                return {"content": "[HANGUP]", "tool_calls": []}
+            return {"content": messages[0]["content"][-3:], "tool_calls": []}
+
+    events = []
+
+    async def emit(e):
+        events.append(e)
+
+    def grade(messages):
+        sys_ = messages[0]["content"]
+        if sys_.startswith("You grade"):
+            return {"passed": "AGENT [greeting]: v2" in messages[1]["content"], "checks": [], "summary": ""}
+        return json_fn(messages)
+
+    llm = EchoLLM(json_fn=grade)
+    out = await autopilot(llm, EXAMPLE, first, [{"id": "s1", "name": "s1", "caller": "c", "expected": "e"}], "", emit)
+    assert out["best_round"] == 2 and out["agent"]["persona"].endswith(" v2")
+    assert [r["passed"] for r in out["rounds"]] == [0, 1]
+    assert out["diff"]["agent"] == ["persona"]
+    assert any(e["stage"] == "revise" for e in events)

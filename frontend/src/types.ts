@@ -122,3 +122,17 @@ export type TestRun = {
   results: ScenarioResult[]
   baseline: ScenarioResult[] | null
 }
+
+export type JobEvent = { stage: string; message: string; round?: number; passed?: number; total?: number; failing?: string[] }
+
+export type Job<T> = { id: string; kind: string; status: 'running' | 'done' | 'error'; events: JobEvent[]; result: T | null; error: string | null }
+
+export type AutopilotResult = {
+  agent: AgentConfig
+  diff: ConfigDiff
+  diff_summary: string
+  lint: LintIssue[]
+  best_round: number
+  rounds: { round: number; passed: number; total: number; notes: string[] }[]
+  run: TestRun
+}

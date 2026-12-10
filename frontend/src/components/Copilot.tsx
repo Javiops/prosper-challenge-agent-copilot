@@ -16,6 +16,7 @@ type Props = {
   onAccept: () => void
   onReject: () => void
   onRunTests: () => void
+  onAutopilot: () => void
   onGoToCalls: () => void
 }
 
@@ -49,7 +50,7 @@ export default function Copilot(p: Props) {
           <div key={i} className={`msg msg-${m.role} ${m.error ? 'msg-error' : ''}`}>
             <div className="msg-text">{m.content}</div>
             {m.proposal && <ProposalCard proposal={m.proposal} active={p.proposal === m.proposal} run={p.proposal === m.proposal ? p.proposalRun : null}
-              busy={p.busy} onAccept={p.onAccept} onReject={p.onReject} onRunTests={p.onRunTests} />}
+              busy={p.busy} onAccept={p.onAccept} onReject={p.onReject} onRunTests={p.onRunTests} onAutopilot={p.onAutopilot} />}
           </div>
         ))}
         {p.busy && <div className="msg msg-assistant"><div className="msg-text thinking">{p.busy}</div></div>}
@@ -65,10 +66,11 @@ export default function Copilot(p: Props) {
   )
 }
 
-function ProposalCard({ proposal, active, run, busy, onAccept, onReject, onRunTests }: {
+function ProposalCard({ proposal, active, run, busy, onAccept, onReject, onRunTests, onAutopilot }: {
   proposal: Proposal; active: boolean; run: TestRun | null; busy: string | null
-  onAccept: () => void; onReject: () => void; onRunTests: () => void
+  onAccept: () => void; onReject: () => void; onRunTests: () => void; onAutopilot: () => void
 }) {
+  const allPass = !!run && run.results.every((r) => r.passed)
   if (!proposal.agent || !proposal.diff) {
     return proposal.open_questions.length ? <OpenQuestions items={proposal.open_questions} /> : null
   }
@@ -96,6 +98,8 @@ function ProposalCard({ proposal, active, run, busy, onAccept, onReject, onRunTe
         <div className="proposal-actions">
           <button className="btn btn-primary btn-sm" disabled={!!busy || errors.length > 0} onClick={onAccept}>Accept as new version</button>
           <button className="btn btn-sm" disabled={!!busy} onClick={onRunTests}>{run ? 'Re-run tests' : 'Verify with simulated calls'}</button>
+          {!allPass && <button className="btn btn-sm btn-auto" disabled={!!busy} onClick={onAutopilot}
+            title="The Copilot simulates the whole suite, reads the failures and revises its own proposal, up to 3 rounds">⟳ Autopilot until tests pass</button>}
           <button className="btn btn-sm btn-ghost" disabled={!!busy} onClick={onReject}>Reject</button>
         </div>
       ) : <div className="small muted">Closed</div>}

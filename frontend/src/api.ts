@@ -1,4 +1,4 @@
-import type { Agent, AgentConfig, Call, LintIssue, NewScenario, Proposal, Scenario, TestRun } from './types'
+import type { Agent, AgentConfig, AutopilotResult, Call, Job, LintIssue, NewScenario, Proposal, Scenario, TestRun } from './types'
 
 async function req<T>(method: string, url: string, body?: unknown): Promise<T> {
   const res = await fetch(url, {
@@ -42,6 +42,9 @@ export const api = {
 
   chat: (id: string, body: { instruction: string; config: AgentConfig; history: { role: string; content: string }[]; guidelines?: string }) =>
     req<Proposal>('POST', `/api/agents/${id}/copilot/chat`, body),
+  autopilot: (id: string, body: { agent: AgentConfig; base?: AgentConfig; scenarios: NewScenario[]; goal?: string; max_rounds?: number }) =>
+    req<Job<AutopilotResult>>('POST', `/api/agents/${id}/copilot/autopilot`, body),
+  job: <T,>(jobId: string) => req<Job<T>>('GET', `/api/jobs/${jobId}`),
   fix: (id: string, issue_ids: string[], config?: AgentConfig) => req<Proposal>('POST', `/api/agents/${id}/copilot/fix`, { issue_ids, config }),
 }
 

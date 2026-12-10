@@ -175,6 +175,36 @@ export default function App() {
     } catch (e) { notify((e as Error).message, true) } finally { setBusyFor('copilot', null) }
   }
 
+  // Autopilot: let the Copilot iterate on its own proposal until the simulated calls pass.
+  const runAutopilot = async () => {
+    if (!agent || !draft || !proposal?.agent) return
+    const start = proposal
+    setBusyFor('copilot', 'Autopilot: starting…')
+    try {
+      let job = await api.autopilot(agent.id, { agent: start.agent!, base: draft, scenarios: start.scenarios, goal: start.summary ?? '' })
+      while (job.status === 'running') {
+        await new Promise((r) => setTimeout(r, 1500))
+        job = await api.job<typeof job.result>(job.id) as typeof job
+        const last = job.events[job.events.length - 1]
+        if (last) setBusyFor('copilot', `Autopilot · ${last.message}`)
+      }
+      if (job.status === 'error' || !job.result) throw new Error(job.error ?? 'Autopilot failed')
+      const r = job.result
+      const trail = r.rounds.map((x) => `round ${x.round}: ${x.passed}/${x.total}`).join(' → ')
+      const next: Proposal = {
+        ...start,
+        agent: r.agent, diff: r.diff, diff_summary: r.diff_summary, lint: r.lint,
+        changes: [...start.changes, ...r.rounds.flatMap((x) => x.notes.map((n) => `Round ${x.round}: ${n}`))],
+        reply: `Autopilot finished (${trail}). Keeping round ${r.best_round}.`,
+      }
+      setChat((c) => [...c, { role: 'assistant', content: next.reply, proposal: next }])
+      showProposal(next, draft)
+      setProposalRun(r.run)
+    } catch (e) {
+      setChat((c) => [...c, { role: 'assistant', content: (e as Error).message, error: true }])
+    } finally { setBusyFor('copilot', null) }
+  }
+
   const acceptProposal = async () => {
     if (!agent || !proposal?.agent) return
     try {
@@ -345,7 +375,7 @@ export default function App() {
           </nav>
           {tab === 'copilot' && <Copilot messages={chat} busy={busy.copilot} hasAgentNodes={draft.nodes.length > 0} hasGuidelines={!!guidelines.trim()}
             openIssues={openIssues.length} proposal={proposal} proposalRun={proposalRun} onSend={sendChat}
-            onAccept={acceptProposal} onReject={rejectProposal} onRunTests={verifyProposal} onGoToCalls={() => setTab('calls')} />}
+            onAccept={acceptProposal} onReject={rejectProposal} onRunTests={verifyProposal} onAutopilot={runAutopilot} onGoToCalls={() => setTab('calls')} />}
           {tab === 'calls' && <Calls calls={calls} busy={busy.calls} onReview={review} onFix={fixIssues} onIssueStatus={issueStatus}
             onFocusNode={(n) => { setPreview(null); setSelected({ node: n }) }} />}
           {tab === 'tests' && <Tests scenarios={agent.scenarios} lastRun={agent.last_test_run} busy={busy.tests} hasGuidelines={!!guidelines.trim()}
