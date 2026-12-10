@@ -1,3 +1,4 @@
+import { Busy } from './Busy'
 import { useMemo, useState } from 'react'
 import type { Call, Issue, IssueCluster } from '../types'
 import { Transcript } from './Tests'
@@ -56,7 +57,7 @@ export default function Calls(p: Props) {
           <button className={view === 'calls' ? 'on' : ''} onClick={() => setView('calls')}>Calls ({p.calls.length})</button>
         </div>
       </div>
-      {p.busy && <div className="thinking small">{p.busy}</div>}
+      {p.busy && <Busy text={p.busy} className="small" />}
 
       {view === 'causes' && (
         <>

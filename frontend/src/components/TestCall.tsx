@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { PipecatClient } from '@pipecat-ai/client-js'
 import { SmallWebRTCTransport } from '@pipecat-ai/small-webrtc-transport'
 import type { AgentConfig, Turn } from '../types'
+import { Spinner } from './Busy'
 
 export type CallState = 'idle' | 'connecting' | 'live' | 'ended' | 'error'
 
@@ -111,7 +112,7 @@ export function CallPanel({ call, onClose }: { call: ReturnType<typeof useTestCa
         <span className={`dot dot-${call.state}`} />
         <strong>Test call</strong>
         <span className="muted">
-          {call.state === 'connecting' && 'connecting… allow the microphone'}
+          {call.state === 'connecting' && <><Spinner /> connecting… allow the microphone</>}
           {call.state === 'live' && (call.botSpeaking ? 'agent speaking' : call.userSpeaking ? 'listening to you' : 'live')}
           {call.state === 'ended' && 'ended · saved to Calls'}
           {call.state === 'error' && 'failed'}
@@ -131,6 +132,9 @@ export function CallPanel({ call, onClose }: { call: ReturnType<typeof useTestCa
             {t.text}
           </div>
         ))}
+        {call.state === 'live' && !call.botSpeaking && !call.userSpeaking && call.turns[call.turns.length - 1]?.role === 'caller' && (
+          <div className="bubble bubble-agent bubble-wait"><Spinner /> thinking…</div>
+        )}
         <div ref={end} />
       </div>
     </div>

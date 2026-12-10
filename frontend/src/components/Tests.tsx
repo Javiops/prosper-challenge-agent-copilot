@@ -1,3 +1,4 @@
+import { Busy } from './Busy'
 import { useState } from 'react'
 import type { Scenario, ScenarioResult, TestRun, Turn } from '../types'
 
@@ -70,7 +71,7 @@ export default function Tests(p: Props) {
           </select>
         </label>
       </div>
-      {p.busy && <div className="thinking small">{p.busy}</div>}
+      {p.busy && <Busy text={p.busy} className="small" />}
       {p.lastRun && <div className="small muted">Last run on {p.lastRun.target}: {p.lastRun.results.filter((r) => r.passed).length}/{p.lastRun.results.length} passing</div>}
       {adding && (
         <form className="card" onSubmit={(e) => { e.preventDefault(); p.onAdd(draft); setDraft({ name: '', caller: '', expected: '' }); setAdding(false) }}>

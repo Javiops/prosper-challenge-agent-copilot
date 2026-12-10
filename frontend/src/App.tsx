@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ReactFlowProvider } from '@xyflow/react'
 import { api, diffApi, waitForJob } from './api'
+import { Spinner } from './components/Busy'
 import { uniqueName, withRemoved, type Pos } from './graph'
 import type { Agent, AgentConfig, Call, ConfigDiff, LintIssue, Proposal, TestRun } from './types'
 import Canvas from './components/Canvas'
@@ -374,9 +375,9 @@ export default function App() {
 
         <aside className="right">
           <nav className="tabs">
-            <button className={tab === 'copilot' ? 'on' : ''} onClick={() => setTab('copilot')}>Copilot</button>
-            <button className={tab === 'calls' ? 'on' : ''} onClick={() => setTab('calls')}>Calls{openIssues.length > 0 && <span className="count">{openIssues.length}</span>}</button>
-            <button className={tab === 'tests' ? 'on' : ''} onClick={() => setTab('tests')}>Tests<span className="count count-muted">{agent.scenarios.length}</span></button>
+            <button className={tab === 'copilot' ? 'on' : ''} onClick={() => setTab('copilot')}>Copilot{busy.copilot && <Spinner />}</button>
+            <button className={tab === 'calls' ? 'on' : ''} onClick={() => setTab('calls')}>Calls{busy.calls && <Spinner />}{openIssues.length > 0 && <span className="count">{openIssues.length}</span>}</button>
+            <button className={tab === 'tests' ? 'on' : ''} onClick={() => setTab('tests')}>Tests{busy.tests && <Spinner />}<span className="count count-muted">{agent.scenarios.length}</span></button>
             <button className={tab === 'history' ? 'on' : ''} onClick={() => setTab('history')}>History</button>
           </nav>
           {tab === 'copilot' && <Copilot messages={chat} busy={busy.copilot} hasAgentNodes={draft.nodes.length > 0} hasGuidelines={!!guidelines.trim()}

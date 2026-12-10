@@ -171,3 +171,9 @@ blockquote { margin: 0; padding: 6px 10px; border-left: 3px solid var(--line); b
 .btn-auto { border-color: #c7d2fe; color: var(--primary); background: var(--primary-weak); }
 .cluster-issues { margin: 0; padding-left: 18px; }
 .trials { display: inline-flex; gap: 6px; align-items: center; margin-left: auto; } .trials select { width: auto; padding: 2px 6px; }
+.busy { display: flex; align-items: center; gap: 8px; color: var(--primary); }
+.busy-secs { font-variant-numeric: tabular-nums; }
+.spinner { width: 14px; height: 14px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; display: inline-block; flex: none; animation: spin .8s linear infinite; }
+.spinner-sm { width: 10px; height: 10px; border-width: 2px; margin: 0 4px; vertical-align: -1px; color: var(--primary); }
+.bubble-wait { color: var(--muted, #6b7280); font-style: italic; }
+@keyframes spin { to { transform: rotate(360deg); } }

@@ -1,3 +1,4 @@
+import { Busy } from './Busy'
 import { useEffect, useRef, useState } from 'react'
 import type { Proposal, TestRun } from '../types'
 import { RunSummary } from './Tests'
@@ -53,7 +54,7 @@ export default function Copilot(p: Props) {
               busy={p.busy} onAccept={p.onAccept} onReject={p.onReject} onRunTests={p.onRunTests} onAutopilot={p.onAutopilot} />}
           </div>
         ))}
-        {p.busy && <div className="msg msg-assistant"><div className="msg-text thinking">{p.busy}</div></div>}
+        {p.busy && <div className="msg msg-assistant"><Busy text={p.busy} className="msg-text" /></div>}
         <div ref={end} />
       </div>
       <form className="chat-input" onSubmit={(e) => { e.preventDefault(); send(text) }}>
