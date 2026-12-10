@@ -17,11 +17,15 @@ export function useTestCall(onEnded: () => void) {
   const client = useRef<PipecatClient | null>(null)
   const audio = useRef<HTMLAudioElement | null>(null)
   const nodeRef = useRef<string | null>(null)
+  const seen = useRef<Set<string>>(new Set())
 
   const pushAgentText = useCallback((text: string) => {
     setTurns((t) => {
       const last = t[t.length - 1]
       if (last && last.role === 'agent' && last.node === nodeRef.current) {
+        // The bot reports the same text more than once (when it is generated and
+        // as it is spoken): only append what we don't have yet.
+        if (last.text.includes(text)) return t
         return [...t.slice(0, -1), { ...last, text: `${last.text} ${text}`.trim() }]
       }
       return [...t, { role: 'agent', text, node: nodeRef.current }]
@@ -29,6 +33,7 @@ export function useTestCall(onEnded: () => void) {
   }, [])
 
   const start = useCallback(async (agentId: string, config: AgentConfig) => {
+    seen.current = new Set()
     setError(null); setTurns([]); setVisited([]); setNode(null); nodeRef.current = null
     setState('connecting')
     const pc = new PipecatClient({
@@ -56,6 +61,9 @@ export function useTestCall(onEnded: () => void) {
         onBotOutput: (d) => {
           const type = (d.output_type ?? '') as string
           if (type === 'word' || !d.text?.trim()) return
+          const key = `${d.segment_id ?? ''}|${d.text.trim()}`
+          if (seen.current.has(key)) return
+          seen.current.add(key)
           pushAgentText(d.text.trim())
         },
         onServerMessage: (m: { type?: string; node?: string }) => {
