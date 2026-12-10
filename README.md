@@ -62,10 +62,11 @@ The JSON format is unchanged (`backend/agent_builder/schema.py`). The builder ga
 
 | Software                   | Voice agent                                       |
 | -------------------------- | ------------------------------------------------- |
-| Spec / requirements        | The client's guidelines                           |
+| Spec                       | The client's guidelines                           |
+| Requirements               | **Requirement catalog** derived once from them, reviewed by a person |
 | Code                       | The agent graph (JSON)                            |
 | Linter                     | Graph lint (unreachable nodes, dead ends…)         |
-| Unit tests                 | **Scenarios**: a simulated caller + expected behaviour |
+| Unit tests                 | **Scenarios**: a simulated caller + the requirements it triggers |
 | Production logs, bug reports | Calls, and issues flagged by clients            |
 | Pull request               | A Copilot **proposal**: diff + rationale + tests  |
 | Commit                     | A version                                         |
@@ -81,8 +82,9 @@ Coding assistants work because they can read the code, change it, and check the 
 - **Human in the loop by default.** Nothing changes the agent without *Accept*; every accepted change is a labelled version and can be restored.
 - **The simulator follows the runtime's rules.** `copilot/simulator.py` runs the graph the way Pipecat Flows does: persona as the system instruction, node task messages appended when a node is entered, edges as the only tools, context accumulated across nodes. That way a passing scenario means something for real calls. The agent side uses the agent's own model; the caller and the judge use separate prompts and models (`CALLER_MODEL`, `COPILOT_MODEL`).
 - **Evidence-grounded reviews.** Issues must quote the transcript and name the guideline and node, which keeps the reviewer honest and makes fixes targeted.
-- **Tests that test something.** A scenario is a unit test: a cooperative simulated caller, 1-3 atomic assertions, and optional graph checks (nodes reached or avoided, functions called) evaluated in code. The judge grades exactly the listed assertions, plus a safety flag, and the verdict is computed in code. A new test is only admitted **red then green**: it must fail on the current version (it reproduces the problem) and pass with the change; one that already passes is dropped, and one whose assertions all pass while a graph check fails is kept without that check. *Check suite* lints the suite for duplicates, contradictions and over-constrained tests.
-- **The judge is measured too.** `make eval-judge` grades hand-labelled transcripts (`backend/evals/judge_golden.json`) and reports accuracy, recall on failures, safety accuracy and run-to-run consistency; run it whenever a prompt or model changes.
+- **Expected results come from a fixed list, never from LLM wording.** The hard part of LLM-written tests is not running them but what they expect: every new test used to bring freshly worded expectations, each one a new chance to be too strict, vague or contradictory, and fixing the judge for one exposed the next. So the guidelines are turned **once** into a *requirement catalog* (16 atomic, conditional requirements for the demo clinic, e.g. "R5: before offering times, collects the patient's full name and date of birth"), which a person reviews and edits in the Tests tab. A scenario is a cooperative simulated caller plus the **ids** of the requirements it triggers; the Copilot can only pick ids (free text and unknown ids are dropped in code, a test with no valid id is rejected). Editing a requirement updates every test that uses it, and the panel shows coverage and last-run status per requirement. A failing check therefore always means "the agent broke a requirement someone approved", or LLM noise, which the majority vote absorbs.
+- **Tests that test something.** The judge grades exactly a test's requirements (a conditional one whose condition never occurs passes as *not triggered*), plus a safety flag; the verdict is computed in code. A new test is only admitted **red then green**: it must fail on the current version (it reproduces the problem) and pass with the change, otherwise it is dropped; a test checking the same requirements as an existing one is skipped. Graph checks (nodes reached or avoided, functions called) are evaluated in code, and only people write them: LLM-written ones were the main source of over-constrained tests.
+- **The judge is measured too.** `make eval-judge` grades 19 hand-labelled transcripts (`backend/evals/judge_golden.json`) labelled **by requirement id**, so the judge is measured on exactly what tests can ask; a unit test enforces that every requirement has a passing and a failing example. It reports accuracy, recall on failures, safety accuracy and run-to-run consistency (last run: 97% accuracy, 95% failure recall, 100% safety, 98% consistency; the misses are listed, e.g. it still credits "asks new or existing" when the caller only says "first check-up"). Run it whenever a prompt, model or the catalog changes.
 - **Tests that tolerate LLM noise.** A single simulated call can pass or fail by chance. *Runs per scenario = 3* runs each scenario three times and passes it on a majority (with the pass rate shown as 2/3), so a before/after flip means something. Test runs are background jobs with live progress.
 
   ![Tests with three runs per scenario](docs/screenshots/4-tests.png)
@@ -94,6 +96,7 @@ Coding assistants work because they can read the code, change it, and check the 
 
 - Run detection continuously on production traffic instead of on demand, and alert when a new root cause appears.
 - Track pass rate per version over time and block a version that regresses; cache simulated calls to make the suite cheaper.
+- Grow the judge eval from real reviewed calls (every human override of a verdict becomes a labelled example), and map review issues to requirement ids so clusters, fixes and tests share one vocabulary.
 - Cut transition latency: a node change costs an extra LLM round trip (tool call, then the reply). Pre-filling the next node's first sentence or streaming a short filler would hide it.
 - Agent-level metrics per version (booking rate, transfers, call length) to show whether a fix moved the needle in production, not just in simulation.
 - Let the Copilot call tools such as availability lookups or the EHR in simulation, using mocked backends per client.
