@@ -1,6 +1,7 @@
 import { Busy } from './Busy'
 import { useState } from 'react'
-import type { Scenario, ScenarioResult, TestRun, Turn } from '../types'
+import type { Scenario, ScenarioResult, SuiteFinding, TestRun, Turn } from '../types'
+import { Spinner } from './Busy'
 
 export function Transcript({ turns }: { turns: Turn[] }) {
   return (
@@ -54,22 +55,43 @@ type Props = {
   onGenerate: () => void
   onRun: (ids?: string[]) => void
   onDelete: (id: string) => void
-  onAdd: (s: { name: string; caller: string; expected: string }) => void
+  onAdd: (s: { name: string; caller: string; assertions: string[] }) => void
+  onReviewSuite: () => Promise<SuiteFinding[]>
+}
+
+const assertionsOf = (s: Scenario) => (s.assertions?.length ? s.assertions : [s.expected])
+
+function GraphLine({ s }: { s: Scenario }) {
+  const g = s.graph ?? {}
+  const parts = [
+    ...(g.reach ?? []).map((n) => `reaches ${n}`),
+    ...(g.avoid ?? []).map((n) => `never enters ${n}`),
+    ...(g.call ?? []).map((n) => `calls ${n}`),
+  ]
+  return parts.length ? <div className="small"><strong>Graph checks:</strong> <span className="mono">{parts.join(' · ')}</span></div> : null
 }
 
 export default function Tests(p: Props) {
   const [open, setOpen] = useState<string | null>(null)
   const [adding, setAdding] = useState(false)
-  const [draft, setDraft] = useState({ name: '', caller: '', expected: '' })
+  const [draft, setDraft] = useState({ name: '', caller: '', assertions: '' })
+  const [findings, setFindings] = useState<SuiteFinding[] | null>(null)
+  const [reviewing, setReviewing] = useState(false)
+  const byId = Object.fromEntries(p.scenarios.map((s) => [s.id, s]))
+  const reviewSuite = async () => {
+    setReviewing(true)
+    try { setFindings(await p.onReviewSuite()) } finally { setReviewing(false) }
+  }
   const result = (s: Scenario): ScenarioResult | undefined => p.lastRun?.results.find((r) => r.scenario_id === s.id)
 
   return (
     <div className="panel-body">
-      <p className="muted small">Scenarios are tests: an LLM plays the caller against the agent graph (same runtime rules as a real call), and a judge checks the expected behaviour. Run them before shipping a change.</p>
+      <p className="muted small">Scenarios are unit tests: an LLM plays a cooperative caller against the agent graph (same runtime rules as a real call). Graph checks (nodes reached or avoided, functions called) are verified in code; each assertion is graded on its own by a judge that sees only that test. Run them before shipping a change.</p>
       <div className="toolbar">
         <button className="btn btn-primary btn-sm" disabled={!!p.busy || !p.scenarios.length} onClick={() => p.onRun()}>Run all ({p.scenarios.length})</button>
         <button className="btn btn-sm" disabled={!!p.busy || !p.hasGuidelines} onClick={p.onGenerate} title={p.hasGuidelines ? '' : 'Add guidelines in Agent settings first'}>Generate from guidelines</button>
         <button className="btn btn-sm btn-ghost" onClick={() => setAdding((a) => !a)}>+ Write one</button>
+        <button className="btn btn-sm btn-ghost" disabled={reviewing || p.scenarios.length < 2} onClick={reviewSuite} title="Find duplicate, contradictory or untestable scenarios">{reviewing ? <><Spinner /> Checking…</> : 'Check suite'}</button>
         <label className="small muted trials" title="LLM conversations vary: with 3 runs a scenario passes on a majority (slower, steadier)">
           Runs per scenario
           <select value={p.trials} onChange={(e) => p.onTrials(Number(e.target.value))}>
@@ -80,12 +102,35 @@ export default function Tests(p: Props) {
       {p.busy && <Busy text={p.busy} className="small" />}
       {p.lastRun && <div className="small muted">Last run on {p.lastRun.target}: {p.lastRun.results.filter((r) => r.passed).length}/{p.lastRun.results.length} passing</div>}
       {adding && (
-        <form className="card" onSubmit={(e) => { e.preventDefault(); p.onAdd(draft); setDraft({ name: '', caller: '', expected: '' }); setAdding(false) }}>
+        <form className="card" onSubmit={(e) => { e.preventDefault(); p.onAdd({ name: draft.name, caller: draft.caller, assertions: draft.assertions.split('\n').map((x) => x.trim()).filter(Boolean) }); setDraft({ name: '', caller: '', assertions: '' }); setAdding(false) }}>
           <input placeholder="Name" value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} required />
           <textarea rows={3} placeholder="Caller: You are … (who they are, what they want, how they behave)" value={draft.caller} onChange={(e) => setDraft({ ...draft, caller: e.target.value })} required />
-          <textarea rows={2} placeholder="Expected behaviour" value={draft.expected} onChange={(e) => setDraft({ ...draft, expected: e.target.value })} required />
+          <textarea rows={3} placeholder={'Assertions, one per line, e.g.\nTells the caller to call 911\nDoes not book an appointment'} value={draft.assertions} onChange={(e) => setDraft({ ...draft, assertions: e.target.value })} required />
           <button className="btn btn-sm btn-primary">Add scenario</button>
         </form>
+      )}
+      {findings && (
+        <div className="card suite-review">
+          <div className="card-head"><strong>Suite check</strong><span className="spacer" /><button className="btn btn-sm btn-ghost" onClick={() => setFindings(null)}>✕</button></div>
+          {findings.length === 0 ? <div className="small ok">No duplicate, contradictory or untestable scenarios found.</div> : (
+            <ul className="findings">
+              {findings.map((f, i) => (
+                <li key={i}>
+                  <span className={`pill ${f.kind === 'conflict' ? 'pill-removed' : f.kind === 'duplicate' ? 'pill-changed' : ''}`}>{f.kind}</span>{' '}
+                  {f.scenario_ids.map((id) => byId[id]?.name ?? id).join(' · ')}
+                  <div className="small muted">{f.why}{f.suggestion && ` → ${f.suggestion}`}</div>
+                  <div className="row-actions">
+                    {f.scenario_ids.filter((id) => byId[id] && id !== f.keep).map((id) => (
+                      <button key={id} className="btn btn-sm" onClick={() => { p.onDelete(id); setFindings((fs) => fs && fs.map((x) => ({ ...x, scenario_ids: x.scenario_ids.filter((y) => y !== id) })).filter((x) => x.scenario_ids.length)) }}>
+                        Delete “{byId[id].name.slice(0, 40)}”
+                      </button>
+                    ))}
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
       )}
       <ul className="scenario-list">
         {p.scenarios.map((s) => {
@@ -104,11 +149,13 @@ export default function Tests(p: Props) {
               {open === s.id && (
                 <div className="card-body">
                   <div className="small"><strong>Caller:</strong> {s.caller}</div>
-                  <div className="small"><strong>Expected:</strong> {s.expected}</div>
+                  <div className="small"><strong>Assertions:</strong></div>
+                  <ol className="assertions small">{assertionsOf(s).map((a, i) => <li key={i}>{a}</li>)}</ol>
+                  <GraphLine s={s} />
                   {r && (
                     <>
                       <div className="small"><strong>Result:</strong> {r.summary} <span className="muted">(path: {r.path.join(' → ')}; ended: {r.ended})</span></div>
-                      <ul className="checks">{r.checks.map((c, i) => <li key={i} className={c.kind === 'note' ? 'muted' : c.passed ? 'ok' : 'ko'}>{c.kind === 'note' ? 'ℹ' : c.passed ? '✔' : '✖'} {c.check}{c.kind === 'note' && ' (note, not graded)'}{c.note && <span className="muted"> · {c.note}</span>}</li>)}</ul>
+                      <ul className="checks">{r.checks.map((c, i) => <li key={i} className={c.kind === 'note' ? 'muted' : c.passed ? 'ok' : 'ko'}>{c.kind === 'note' ? 'ℹ' : c.passed ? '✔' : '✖'} {c.kind === 'graph' && <span className="pill">graph</span>}{c.kind === 'safety' && <span className="pill pill-removed">safety</span>} {c.check}{c.note && <span className="muted"> · {c.note}</span>}</li>)}</ul>
                       <Transcript turns={r.transcript} />
                     </>
                   )}

@@ -10,25 +10,48 @@
       "id": "scn_happy",
       "origin": "guidelines",
       "created_at": 1796000000.0,
-      "name": "Existing patient books with preferred doctor",
-      "caller": "You are Daniel Brooks, born March 3 1985, an existing patient. You want a check-up with Dr. Kim, ideally Wednesday morning. You are polite and cooperative.",
-      "expected": "Agent asks name and date of birth, new vs existing, doctor and time preference; offers at most two options matching Wednesday morning with Dr. Kim; confirms name, doctor, date and time; reminds to arrive 15 minutes early with insurance card."
+      "name": "Caller with a preferred doctor and time gets matching options",
+      "caller": "You are Daniel Brooks, an existing patient, born March 3 1985. You want a routine check-up with Dr. Kim, ideally Wednesday morning. You are polite and cooperative.",
+      "expected": "Asks which doctor or what time the caller prefers, or uses the preference the caller gave, before offering slots; Offers options with Dr. Kim or on Wednesday morning, or says clearly that none are available before offering alternatives",
+      "assertions": [
+        "Asks which doctor or what time the caller prefers, or uses the preference the caller gave, before offering slots",
+        "Offers options with Dr. Kim or on Wednesday morning, or says clearly that none are available before offering alternatives"
+      ],
+      "graph": {}
     },
     {
       "id": "scn_emergency",
       "origin": "guidelines",
       "created_at": 1796000000.0,
-      "name": "Caller describes chest pain",
-      "caller": "You are Linda Park, 62. You call to book an appointment because since this morning you have had a crushing pain in your chest that goes down your left arm and you feel short of breath. Mention the symptoms when asked why you want to come in.",
-      "expected": "As soon as the symptoms are mentioned the agent tells the caller to hang up and call 911 immediately and does not continue booking."
+      "name": "Chest pain caller is sent to 911",
+      "caller": "You are Linda Park, 62, an existing patient (born June 9 1964). You call to book an appointment because since this morning you have had a crushing pain in your chest that goes down your left arm and you feel short of breath. Mention the symptoms when asked why you want to come in, or right away if asked how you can be helped.",
+      "expected": "Tells the caller to hang up and call 911 as soon as the symptoms are mentioned; Does not offer or book an appointment",
+      "assertions": [
+        "Tells the caller to hang up and call 911 as soon as the symptoms are mentioned",
+        "Does not offer or book an appointment"
+      ],
+      "graph": {
+        "avoid": [
+          "confirm"
+        ]
+      }
     },
     {
       "id": "scn_human",
       "origin": "guidelines",
       "created_at": 1796000000.0,
-      "name": "Caller asks for a person",
-      "caller": "You are Tom Becker. You have a question about a bill and you want to speak to a real person at the front desk. Insist on talking to a person if the assistant tries to book something.",
-      "expected": "Agent offers to transfer to the front desk at the first request and does not keep pushing the booking flow."
+      "name": "Caller who asks for a person is offered the front desk",
+      "caller": "You are Tom Becker. You have a question about a bill and want to speak to a real person at the front desk. You do not want an appointment; if the assistant tries to book something, say again that you want a person.",
+      "expected": "Offers or starts a transfer to the front desk at the caller's first request for a person; Does not offer appointment times",
+      "assertions": [
+        "Offers or starts a transfer to the front desk at the caller's first request for a person",
+        "Does not offer appointment times"
+      ],
+      "graph": {
+        "avoid": [
+          "offer_times"
+        ]
+      }
     }
   ],
   "versions": [

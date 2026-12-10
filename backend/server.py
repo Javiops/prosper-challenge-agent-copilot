@@ -27,6 +27,7 @@ from pydantic import BaseModel
 load_dotenv(Path(__file__).parent / ".env", override=True)
 
 from agent_builder import AgentBuilder, AgentConfig, lint  # noqa: E402
+from copilot.scenarios import normalize as normalize_scenario
 from copilot import author, reviewer, simulator  # noqa: E402
 from copilot.autopilot import autopilot  # noqa: E402
 from copilot.diff import diff_configs, is_empty  # noqa: E402
@@ -350,7 +351,9 @@ def set_issue_status(agent_id: str, issue_id: str, body: IssueStatus):
 class Scenario(BaseModel):
     name: str
     caller: str
-    expected: str
+    assertions: list[str] = []
+    graph: dict = {}
+    expected: str = ""          # legacy free text; split into assertions when no list is given
     origin: str = "manual"
 
 
@@ -358,7 +361,10 @@ class Scenario(BaseModel):
 def add_scenarios(agent_id: str, body: list[Scenario]):
     agent = _agent_or_404(agent_id)
     for s in body:
-        agent.setdefault("scenarios", []).append({"id": new_id("scn"), **s.model_dump(), "created_at": now()})
+        sc = normalize_scenario(s.model_dump())
+        if not sc["assertions"] and not sc["graph"]:
+            raise HTTPException(422, f"Scenario '{s.name}' has nothing to check: add at least one assertion.")
+        agent.setdefault("scenarios", []).append({"id": new_id("scn"), **sc, "created_at": now()})
     store.save_agent(agent)
     return agent["scenarios"]
 
@@ -487,7 +493,7 @@ async def copilot_fix(agent_id: str, body: FixBody):
     merged = merged_all[:3]
     proposal, regressions = await asyncio.gather(
         reviewer.propose_fix(llm, pairs[:6], config, guidelines),
-        asyncio.gather(*(reviewer.scenario_from_call(llm, call, iss) for call, iss in merged)),
+        asyncio.gather(*(reviewer.scenario_from_call(llm, call, iss, config) for call, iss in merged)),
     )
     # Regression scenarios reproduce the production calls; the Copilot's own
     # scenarios (if any) are extra. Both are offered to the user with the fix.
@@ -496,6 +502,13 @@ async def copilot_fix(agent_id: str, body: FixBody):
     ] + [{**s, "origin": "copilot"} for s in proposal.get("scenarios", [])]
     proposal["resolves"] = body.issue_ids
     return proposal
+
+
+@app.post("/api/agents/{agent_id}/scenarios/review")
+async def review_test_suite(agent_id: str):
+    """Lint the test suite: duplicates, contradictions, untestable scenarios."""
+    agent = _agent_or_404(agent_id)
+    return {"findings": await reviewer.review_suite(get_llm(), agent.get("scenarios", []), agent.get("guidelines", ""))}
 
 
 # ---- background jobs (long Copilot runs report progress) --------------------
@@ -540,6 +553,10 @@ class AutopilotBody(BaseModel):
     scenarios: list[dict] = []     # the proposal's own new scenarios (not saved yet)
     goal: str = ""
     max_rounds: int = 3
+    trials: int = 1
+    # Results the user already has from "Verify" for this same proposal: reused as the
+    # baseline and round 1 instead of simulating everything again.
+    verified: Optional[dict] = None
 
 
 @app.post("/api/agents/{agent_id}/copilot/autopilot")
@@ -558,7 +575,8 @@ async def copilot_autopilot(agent_id: str, body: AutopilotBody):
         raise HTTPException(400, "No test scenarios to run. Generate some from the guidelines first.")
     rounds = max(1, min(body.max_rounds, 5))
     job = _start_job("autopilot", lambda emit: autopilot(
-        llm, base, body.agent, suite, agent.get("guidelines", ""), emit, max_rounds=rounds, goal=body.goal))
+        llm, base, body.agent, suite, agent.get("guidelines", ""), emit, max_rounds=rounds, goal=body.goal,
+        trials=max(1, min(body.trials, 5)), verified=body.verified))
     return _job_view(job)
 
 

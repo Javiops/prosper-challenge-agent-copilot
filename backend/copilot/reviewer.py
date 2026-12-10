@@ -8,6 +8,7 @@ import json
 from typing import Optional
 
 from . import prompts
+from .scenarios import normalize
 from .author import propose
 from .llm import LLM
 from .simulator import format_transcript
@@ -48,14 +49,24 @@ async def review_call(llm: LLM, call: dict, config: dict, guidelines: str) -> di
             "issues": issues}
 
 
-async def scenario_from_call(llm: LLM, call: dict, issue: Optional[dict]) -> dict:
+def _graph_outline(config: Optional[dict]) -> str:
+    if not config:
+        return "(no agent yet)"
+    lines = []
+    for n in config.get("nodes", []):
+        edges = ", ".join(f"{e['function']} -> {e['target']}" for e in n.get("edges", []))
+        lines.append(f"- {n['name']}{' (end)' if n.get('end') else ''}: {edges or 'no transitions'}")
+    return "\n".join(lines)
+
+
+async def scenario_from_call(llm: LLM, call: dict, issue: Optional[dict], config: Optional[dict] = None) -> dict:
     focus = f"\n\nISSUE TO REPRODUCE: {issue['title']} - {issue.get('evidence', '')}\nExpected fix: {issue.get('fix', '')}" if issue else ""
     out = await llm.complete_json([
         {"role": "system", "content": prompts.SCENARIO_FROM_CALL_SYSTEM},
-        {"role": "user", "content": _call_block(call) + focus},
+        {"role": "user", "content": f"CURRENT AGENT (nodes and transitions):\n{_graph_outline(config)}\n\n" + _call_block(call) + focus},
     ])
-    return {"name": out.get("name") or (issue or {}).get("title", "Regression"),
-            "caller": out.get("caller", ""), "expected": out.get("expected", "")}
+    out.setdefault("name", (issue or {}).get("title", "Regression"))
+    return normalize(out) if out.get("caller") else {}
 
 
 async def scenarios_from_guidelines(llm: LLM, guidelines: str, config: Optional[dict]) -> list[dict]:
@@ -63,7 +74,29 @@ async def scenarios_from_guidelines(llm: LLM, guidelines: str, config: Optional[
         {"role": "system", "content": prompts.SCENARIOS_FROM_GUIDELINES_SYSTEM},
         {"role": "user", "content": f"GUIDELINES:\n{guidelines}\n\nAGENT (for context):\n{json.dumps(config or {}, indent=2)}"},
     ])
-    return [s for s in out.get("scenarios") or [] if s.get("caller")]
+    return [normalize(s) for s in out.get("scenarios") or [] if s.get("caller")]
+
+
+async def review_suite(llm: LLM, scenarios: list[dict], guidelines: str) -> list[dict]:
+    """A linter for the test suite: duplicates, contradictions, untestable scenarios."""
+    if len(scenarios) < 2:
+        return []
+    listing = "\n\n".join(
+        f"[{s['id']}] {s['name']}\nCaller: {s['caller']}\nAssertions: " + " | ".join(normalize(s)["assertions"])
+        for s in scenarios
+    )
+    out = await llm.complete_json([
+        {"role": "system", "content": prompts.SUITE_REVIEW_SYSTEM},
+        {"role": "user", "content": f"GUIDELINES:\n{guidelines or '(none)'}\n\nSCENARIOS:\n{listing}"},
+    ], temperature=0)
+    known = {s["id"] for s in scenarios}
+    findings = []
+    for f in out.get("findings") or []:
+        ids = [i for i in f.get("scenario_ids") or [] if i in known]
+        if ids and f.get("kind") in ("duplicate", "conflict", "unclear"):
+            findings.append({"kind": f["kind"], "scenario_ids": ids, "keep": f.get("keep") if f.get("keep") in known else None,
+                             "why": f.get("why", ""), "suggestion": f.get("suggestion", "")})
+    return findings
 
 
 async def propose_fix(llm: LLM, issues: list[tuple[dict, dict]], config: dict, guidelines: str) -> dict:

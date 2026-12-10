@@ -58,7 +58,7 @@ def test_review_fix_and_accept_loop(client):
             cfg["nodes"][1]["edges"].append({"function": "report_emergency", "description": "Emergency symptoms.", "target": "emergency"})
             return {"reply": "Added emergency path", "summary": "Add emergency escalation", "changes": ["..."], "agent": cfg, "scenarios": []}
         if sys.startswith("You grade"):
-            return {"passed": True, "checks": [], "summary": "ok"}
+            return {"assertions": [{"n": i, "passed": True} for i in range(1, 6)], "summary": "ok"}
         if sys.startswith("You group issues"):
             ids = [line.split()[1] for line in messages[1]["content"].splitlines()[1:]]
             return {"clusters": [{"title": "No emergency path", "severity": "high", "issue_ids": ids}]}

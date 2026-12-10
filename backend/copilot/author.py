@@ -9,6 +9,7 @@ from typing import Optional
 from agent_builder import AgentBuilder, AgentConfig, lint
 
 from . import prompts
+from .scenarios import normalize
 from .diff import diff_configs, is_empty, summarize
 from .llm import LLM
 
@@ -95,7 +96,7 @@ async def propose(
         "reply": out.get("reply") or "",
         "summary": out.get("summary"),
         "changes": out.get("changes") or [],
-        "scenarios": out.get("scenarios") or [],
+        "scenarios": [normalize(x) for x in (out.get("scenarios") or [])[:2] if isinstance(x, dict) and x.get("caller")],
         "open_questions": out.get("open_questions") or [],
         "agent": None, "diff": None, "diff_summary": None, "lint": [],
     }

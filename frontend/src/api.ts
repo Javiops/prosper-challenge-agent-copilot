@@ -1,4 +1,4 @@
-import type { Agent, AgentConfig, AutopilotResult, Call, IssueCluster, Job, LintIssue, NewScenario, Proposal, Scenario, TestRun } from './types'
+import type { Agent, AgentConfig, AutopilotResult, Call, IssueCluster, Job, LintIssue, NewScenario, Proposal, Scenario, TestRun, SuiteFinding } from './types'
 
 async function req<T>(method: string, url: string, body?: unknown): Promise<T> {
   const res = await fetch(url, {
@@ -36,6 +36,7 @@ export const api = {
     req<Call>('POST', `/api/agents/${id}/issues/${encodeURIComponent(issueId)}/status`, { status }),
 
   addScenarios: (id: string, scenarios: NewScenario[]) => req<Scenario[]>('POST', `/api/agents/${id}/scenarios`, scenarios),
+  reviewSuite: (id: string) => req<{ findings: SuiteFinding[] }>('POST', `/api/agents/${id}/scenarios/review`),
   deleteScenario: (id: string, sid: string) => req<Scenario[]>('DELETE', `/api/agents/${id}/scenarios/${sid}`),
   generateScenarios: (id: string) => req<Scenario[]>('POST', `/api/agents/${id}/scenarios/generate`),
   runTests: (id: string, body: { config?: AgentConfig; scenario_ids?: string[]; compare_with_current?: boolean; trials?: number }) =>
@@ -43,7 +44,7 @@ export const api = {
 
   chat: (id: string, body: { instruction: string; config: AgentConfig; history: { role: string; content: string }[]; guidelines?: string }) =>
     req<Proposal>('POST', `/api/agents/${id}/copilot/chat`, body),
-  autopilot: (id: string, body: { agent: AgentConfig; base?: AgentConfig; scenarios: NewScenario[]; goal?: string; max_rounds?: number }) =>
+  autopilot: (id: string, body: { agent: AgentConfig; base?: AgentConfig; scenarios: NewScenario[]; goal?: string; max_rounds?: number; trials?: number; verified?: TestRun | null }) =>
     req<Job<AutopilotResult>>('POST', `/api/agents/${id}/copilot/autopilot`, body),
   job: <T,>(jobId: string) => req<Job<T>>('GET', `/api/jobs/${jobId}`),
   fix: (id: string, issue_ids: string[], config?: AgentConfig) => req<Proposal>('POST', `/api/agents/${id}/copilot/fix`, { issue_ids, config }),

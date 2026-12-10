@@ -34,7 +34,9 @@ export type LintIssue = { level: 'error' | 'warning'; message: string; node?: st
 
 export type Version = { version: number; created_at: number; message: string; source: string }
 
-export type Scenario = { id: string; name: string; caller: string; expected: string; origin: string }
+export type GraphChecks = { reach?: string[]; avoid?: string[]; call?: string[] }
+export type Scenario = { id: string; name: string; caller: string; expected: string; assertions?: string[]; graph?: GraphChecks; origin: string }
+export type SuiteFinding = { kind: 'duplicate' | 'conflict' | 'unclear'; scenario_ids: string[]; keep: string | null; why: string; suggestion: string }
 
 export type Agent = {
   id: string
@@ -101,7 +103,7 @@ export type ConfigDiff = {
   edges_changed: { node: string; function: string; fields: string[] }[]
 }
 
-export type NewScenario = { name: string; caller: string; expected: string; origin?: string }
+export type NewScenario = { name: string; caller: string; expected?: string; assertions?: string[]; graph?: GraphChecks; origin?: string }
 
 export type Proposal = {
   reply: string
@@ -121,7 +123,7 @@ export type ScenarioResult = {
   name: string
   passed: boolean
   summary: string
-  checks: { check: string; kind?: 'expected' | 'safety' | 'note'; passed: boolean; note: string }[]
+  checks: { check: string; kind?: 'assertion' | 'graph' | 'safety' | 'expected' | 'note'; passed: boolean; note: string }[]
   transcript: Turn[]
   path: string[]
   ended: string

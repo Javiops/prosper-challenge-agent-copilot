@@ -37,7 +37,7 @@ export default function App() {
   const [showCall, setShowCall] = useState(false)
   const [health, setHealth] = useState<{ openai: boolean; elevenlabs: boolean } | null>(null)
   const [newAgent, setNewAgent] = useState<{ name: string; guidelines: string } | null>(null)
-  const [trials, setTrials] = useState<number>(() => Number(localStorage.getItem('trials') ?? 1) || 1)
+  const [trials, setTrials] = useState<number>(() => Number(localStorage.getItem('trials') ?? 3) || 3)
   useEffect(() => { localStorage.setItem('trials', String(trials)) }, [trials])
   const [pendingBuild, setPendingBuild] = useState<string | null>(null)
   const positionsTimer = useRef<number | undefined>(undefined)
@@ -185,7 +185,7 @@ export default function App() {
     const start = proposal
     setBusyFor('copilot', 'Autopilot: starting…')
     try {
-      const job = await api.autopilot(agent.id, { agent: start.agent!, base: draft, scenarios: start.scenarios, goal: start.summary ?? '' })
+      const job = await api.autopilot(agent.id, { agent: start.agent!, base: draft, scenarios: start.scenarios, goal: start.summary ?? '', trials, verified: proposalRun })
       const r = await waitForJob(job, (m) => setBusyFor('copilot', `Autopilot · ${m}`))
       const trail = r.rounds.map((x) => `round ${x.round}: ${x.passed}/${x.total}`).join(' → ')
       const next: Proposal = {
@@ -388,6 +388,7 @@ export default function App() {
           {tab === 'tests' && <Tests trials={trials} onTrials={setTrials} scenarios={agent.scenarios} lastRun={agent.last_test_run} busy={busy.tests} hasGuidelines={!!guidelines.trim()}
             onGenerate={generateScenarios} onRun={runTests}
             onDelete={async (id) => setAgent({ ...agent, scenarios: await api.deleteScenario(agent.id, id) })}
+            onReviewSuite={() => api.reviewSuite(agent.id).then((r) => r.findings)}
             onAdd={async (s) => setAgent({ ...agent, scenarios: await api.addScenarios(agent.id, [{ ...s, origin: 'manual' }]) })} />}
           {tab === 'history' && <History versions={agent.versions} current={agent.version} onPreview={previewVersion}
             onRestore={async (v) => {

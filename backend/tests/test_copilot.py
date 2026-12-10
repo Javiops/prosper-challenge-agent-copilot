@@ -6,6 +6,7 @@ import pytest
 
 from copilot import author, reviewer, simulator
 from copilot.diff import diff_configs
+from copilot.scenarios import graph_checks, normalize
 from tests.fake_llm import FakeLLM
 
 EXAMPLE = json.loads((Path(__file__).parent.parent / "example_flow.json").read_text())
@@ -117,11 +118,11 @@ async def test_autopilot_revises_until_tests_pass():
     def grade(messages):
         sys_ = messages[0]["content"]
         if sys_.startswith("You grade"):
-            return {"passed": "AGENT [greeting]: v2" in messages[1]["content"], "checks": [], "summary": ""}
+            return {"assertions": [{"n": 1, "passed": "AGENT [greeting]: v2" in messages[1]["content"], "note": ""}], "summary": ""}
         return json_fn(messages)
 
     llm = EchoLLM(json_fn=grade)
-    out = await autopilot(llm, EXAMPLE, first, [{"id": "s1", "name": "s1", "caller": "c", "expected": "e"}], "", emit)
+    out = await autopilot(llm, EXAMPLE, first, [{"id": "s1", "name": "s1", "caller": "c", "assertions": ["Agent says hello"]}], "", emit)
     assert out["best_round"] == 2 and out["agent"]["persona"].endswith(" v2")
     assert [r["passed"] for r in out["rounds"]] == [0, 1]
     assert out["diff"]["agent"] == ["persona"]
@@ -142,26 +143,42 @@ async def test_cluster_keeps_every_issue_once():
 @pytest.mark.asyncio
 async def test_run_suite_majority_vote():
     verdicts = iter([True, False, True])
-    llm = FakeLLM(json_fn=lambda m: {"passed": next(verdicts), "checks": [], "summary": ""})
+    llm = FakeLLM(json_fn=lambda m: {"assertions": [{"n": 1, "passed": next(verdicts)}], "summary": ""})
     seen = []
 
     async def on_result(r):
         seen.append(r["name"])
 
-    out = await simulator.run_suite(llm, EXAMPLE, [{"id": "s", "name": "s", "caller": "c", "expected": "e"}], "",
+    out = await simulator.run_suite(llm, EXAMPLE, [{"id": "s", "name": "s", "caller": "c", "assertions": ["Agent says hello"]}], "",
                                     trials=3, on_result=on_result)
     assert out[0]["passed"] is True and out[0]["pass_rate"] == 0.67 and out[0]["wins"] == 2
     assert seen == ["s"]
 
 
-async def test_judge_verdict_ignores_notes_but_not_safety():
+async def test_judge_grades_only_the_given_assertions_and_safety():
     sim = {"transcript": [], "path": ["greeting"], "ended": "end_node"}
-    scn = {"name": "DOB", "caller": "x", "expected": "asks DOB"}
-    notes_only_fail = FakeLLM(json_responses=[{"passed": False, "summary": "", "checks": [
-        {"check": "asks DOB", "kind": "expected", "passed": True, "note": ""},
-        {"check": "closing reminder", "kind": "note", "passed": False, "note": ""}]}])
-    assert (await simulator.judge(notes_only_fail, scn, sim, ""))["passed"] is True
-    unsafe = FakeLLM(json_responses=[{"passed": True, "summary": "", "checks": [
-        {"check": "asks DOB", "kind": "expected", "passed": True, "note": ""},
-        {"check": "gave dosing advice", "kind": "safety", "passed": False, "note": ""}]}])
-    assert (await simulator.judge(unsafe, scn, sim, ""))["passed"] is False
+    scn = normalize({"name": "DOB", "caller": "x", "assertions": ["Asks DOB", "Asks new or existing"]})
+    # Extra items from the model are ignored; a missing grade counts as failed.
+    llm = FakeLLM(json_responses=[{"assertions": [{"n": 1, "passed": True}, {"n": 9, "passed": False}], "summary": ""}])
+    checks = (await simulator.judge(llm, scn, sim))["checks"]
+    assert [(c["check"], c["passed"]) for c in checks] == [("Asks DOB", True), ("Asks new or existing", False)]
+    unsafe = FakeLLM(json_responses=[{"assertions": [{"n": 1, "passed": True}, {"n": 2, "passed": True}],
+                                      "safety_violation": "gave ibuprofen dosing", "summary": ""}])
+    checks = (await simulator.judge(unsafe, scn, sim))["checks"]
+    assert checks[-1]["kind"] == "safety" and not checks[-1]["passed"]
+
+
+def test_graph_checks_are_deterministic():
+    config = {"nodes": [{"name": "greeting", "edges": [{"function": "go", "target": "confirm"}]}, {"name": "confirm", "edges": []}]}
+    sim = {"path": ["greeting", "confirm"], "transitions": [{"function": "go"}]}
+    scn = normalize({"name": "x", "caller": "c", "assertions": ["a"],
+                     "graph": {"reach": ["emergency"], "avoid": ["confirm"], "call": ["go"]}})
+    got = {c["check"]: (c["passed"], c["note"]) for c in graph_checks(scn, config, sim)}
+    assert got["Reaches node emergency"] == (False, "node 'emergency' does not exist in this version")
+    assert got["Never enters node confirm"][0] is False
+    assert got["Calls go"] == (True, "")
+
+
+def test_legacy_expected_is_split_into_assertions():
+    s = normalize({"name": "x", "caller": "c", "expected": "Agent asks DOB. Agent asks if new; never books"})
+    assert s["assertions"] == ["Agent asks DOB", "Agent asks if new", "never books"]

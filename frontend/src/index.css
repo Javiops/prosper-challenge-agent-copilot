@@ -177,3 +177,7 @@ blockquote { margin: 0; padding: 6px 10px; border-left: 3px solid var(--line); b
 .spinner-sm { width: 10px; height: 10px; border-width: 2px; margin: 0 4px; vertical-align: -1px; color: var(--primary); }
 .bubble-wait { color: var(--muted, #6b7280); font-style: italic; }
 @keyframes spin { to { transform: rotate(360deg); } }
+.assertions { margin: 2px 0 4px 18px; padding: 0; }
+.findings { list-style: none; padding: 0; margin: 6px 0 0; display: grid; gap: 8px; }
+.row-actions { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 4px; }
+.suite-review { border-color: #c7d2fe; }

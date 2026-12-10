@@ -48,13 +48,20 @@ async def autopilot(
     emit: Emit,
     max_rounds: int = 3,
     goal: str = "",
+    trials: int = 1,
+    verified: Optional[dict] = None,
 ) -> dict:
     """base: the agent before the change; proposal_agent: the first candidate."""
     async def say(stage: str, message: str, **extra):
         await emit({"stage": stage, "message": message, **extra})
 
-    await say("baseline", f"Simulating {len(scenarios)} scenario(s) on the current version for reference…")
-    baseline = await run_suite(llm, base, scenarios, guidelines)
+    reuse = verified if verified and len(verified.get("results") or []) == len(scenarios) and verified.get("baseline") else None
+    if reuse:
+        await say("baseline", "Reusing the verification you just ran as the reference and round 1…")
+        baseline = reuse["baseline"]
+    else:
+        await say("baseline", f"Simulating {len(scenarios)} scenario(s) on the current version for reference…")
+        baseline = await run_suite(llm, base, scenarios, guidelines, trials=trials)
     base_pass = sum(r["passed"] for r in baseline)
     await say("baseline_done", f"Current version: {base_pass}/{len(scenarios)} passing.", passed=base_pass, total=len(scenarios))
 
@@ -64,8 +71,11 @@ async def autopilot(
     notes: list[str] = []
 
     for i in range(1, max_rounds + 1):
-        await say("simulate", f"Round {i}: simulating {len(scenarios)} scenario(s) on the proposal…", round=i)
-        results = await run_suite(llm, candidate, scenarios, guidelines)
+        if i == 1 and reuse:
+            results = reuse["results"]
+        else:
+            await say("simulate", f"Round {i}: simulating {len(scenarios)} scenario(s) on the proposal…", round=i)
+            results = await run_suite(llm, candidate, scenarios, guidelines, trials=trials)
         passed = sum(r["passed"] for r in results)
         rnd = {"round": i, "agent": candidate, "results": results, "passed": passed, "total": len(scenarios), "notes": list(notes)}
         rounds.append(rnd)
@@ -110,7 +120,7 @@ async def autopilot(
         "best_round": best["round"],
         "rounds": [{k: v for k, v in r.items() if k != "agent"} | {"summary": f"{r['passed']}/{r['total']}"} for r in rounds],
         "run": {"id": "autopilot", "created_at": 0, "target": f"autopilot round {best['round']}",
-                "results": best["results"], "baseline": baseline},
+                "results": best["results"], "baseline": baseline, "trials": trials},
     }
 
 

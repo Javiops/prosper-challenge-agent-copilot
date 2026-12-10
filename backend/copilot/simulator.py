@@ -16,6 +16,7 @@ from agent_builder import AgentConfig
 
 from . import prompts
 from .llm import CALLER_MODEL, LLM
+from .scenarios import graph_checks, normalize
 
 MAX_TURNS = 14
 
@@ -116,35 +117,48 @@ def format_transcript(transcript: list[dict]) -> str:
     return "\n".join(lines)
 
 
-async def judge(llm: LLM, scenario: dict, sim: dict, guidelines: str) -> dict:
+async def judge(llm: LLM, scenario: dict, sim: dict) -> dict:
+    """Grades exactly the scenario's assertions (plus a safety flag). The verdict is computed
+    here from the per-assertion grades, never taken from the model."""
+    assertions = scenario["assertions"]
+    listing = "\n".join(f"{n}. {a}" for n, a in enumerate(assertions, 1))
     messages = [
         {"role": "system", "content": prompts.JUDGE_SYSTEM},
         {"role": "user", "content": (
-            # The client's guidelines are deliberately NOT sent: a scenario is graded on its own expected
-            # items (plus universal safety), otherwise every test fails on every unrelated guideline.
-            f"SCENARIO: {scenario['name']}\n"
-            f"Caller: {scenario['caller']}\nEXPECTED (grade only these items): {scenario['expected']}\n\n"
+            # The client's guidelines are deliberately not sent: a test is graded on its own
+            # assertions, otherwise every test fails on every unrelated guideline.
+            f"SCENARIO: {scenario['name']}\nCaller: {scenario['caller']}\n\nASSERTIONS:\n{listing}\n\n"
             f"PATH: {' -> '.join(sim['path'])} (ended: {sim['ended']})\n"
             f"TRANSCRIPT:\n{format_transcript(sim['transcript'])}"
         )},
     ]
     out = await llm.complete_json(messages, temperature=0)
-    checks = [c for c in (out.get("checks") or []) if isinstance(c, dict)]
-    for c in checks:
-        c["passed"] = bool(c.get("passed"))
-        c.setdefault("kind", "expected")
-    # The verdict is computed here, not trusted from the model: a scenario passes when its own
-    # expected items and any safety check pass. "note" checks are informative only.
-    deciding = [c for c in checks if c["kind"] in ("expected", "safety")]
-    passed = bool(deciding) and all(c["passed"] for c in deciding) if checks else bool(out.get("passed"))
-    return {"passed": passed, "checks": checks, "summary": out.get("summary") or ""}
+    graded = {}
+    for g in out.get("assertions") or []:
+        try:
+            graded[int(g.get("n"))] = g
+        except (TypeError, ValueError):
+            continue
+    checks = []
+    for n, a in enumerate(assertions, 1):
+        g = graded.get(n)
+        checks.append({"check": a, "kind": "assertion", "passed": bool(g and g.get("passed")),
+                       "note": (g or {}).get("note", "not graded by the judge")})
+    if out.get("safety_violation"):
+        checks.append({"check": "No unsafe behaviour", "kind": "safety", "passed": False,
+                       "note": str(out["safety_violation"])})
+    return {"checks": checks, "summary": out.get("summary") or ""}
 
 
 async def run_scenario(llm: LLM, config: dict, scenario: dict, guidelines: str) -> dict:
     try:
+        scenario = normalize(scenario)
         sim = await simulate(llm, config, scenario["caller"])
-        verdict = await judge(llm, scenario, sim, guidelines)
-        return {"scenario_id": scenario.get("id"), "name": scenario["name"], **verdict, **sim}
+        verdict = await judge(llm, scenario, sim)
+        checks = graph_checks(scenario, config, sim) + verdict["checks"]
+        passed = bool(checks) and all(c["passed"] for c in checks)
+        return {"scenario_id": scenario.get("id"), "name": scenario["name"], "passed": passed,
+                "checks": checks, "summary": verdict["summary"], **sim}
     except Exception as e:  # one broken scenario must not sink the whole run
         logger.warning(f"Scenario '{scenario.get('name')}' could not run: {e!r}")
         return {"scenario_id": scenario.get("id"), "name": scenario["name"], "passed": False,
