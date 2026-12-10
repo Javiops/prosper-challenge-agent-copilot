@@ -3,7 +3,7 @@
 # new agent; the diff is what the user reviews (and what the canvas colours).
 #
 
-AGENT_FIELDS = ("name", "persona", "initial_node", "voice_id", "model")
+AGENT_FIELDS = ("name", "persona", "initial_node", "voice_id", "model", "stt_language")
 NODE_FIELDS = ("task_messages", "role_message", "pre_actions", "post_actions", "end")
 EDGE_FIELDS = ("description", "target", "properties", "required")
 

@@ -137,6 +137,7 @@ export default function Calls(p: Props) {
                 </div>
                 {openCall === c.id && (
                   <div className="card-body">
+                    {!!c.latencies?.length && <div className="small muted">Response latency: median {median(c.latencies)}s · worst {Math.max(...c.latencies)}s over {c.latencies.length} turns</div>}
                     {c.client_flag && <div className="flag"><strong>Client report:</strong> {c.client_flag}</div>}
                     {c.review && <div className="small"><strong>Summary:</strong> {c.review.summary} <span className="pill">{c.review.outcome}</span></div>}
                     {c.review_error && <div className="error-box">{c.review_error}</div>}
@@ -186,4 +187,10 @@ function IssueCard({ issue, call, picked, busy, onPick, onFix, onStatus, onOpenC
       </div>
     </li>
   )
+}
+
+function median(xs: number[]): number {
+  const s = [...xs].sort((a, b) => a - b)
+  const m = Math.floor(s.length / 2)
+  return s.length % 2 ? s[m] : Math.round(((s[m - 1] + s[m]) / 2) * 100) / 100
 }

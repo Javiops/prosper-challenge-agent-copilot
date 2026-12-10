@@ -12,7 +12,7 @@ from dataclasses import dataclass, field
 from typing import Optional
 
 DEFAULT_VOICE_ID = "21m00Tcm4TlvDq8ikWAM"  # ElevenLabs "Rachel"
-DEFAULT_MODEL = "gpt-4o"
+DEFAULT_MODEL = "gpt-4.1-mini"  # fast first token; voice latency matters more than depth here
 
 
 @dataclass
@@ -72,6 +72,9 @@ class AgentConfig:
     persona: str = ""                    # global role_message, applied to every node
     voice_id: str = DEFAULT_VOICE_ID
     model: str = DEFAULT_MODEL
+    # Speech-to-text language (ISO-639 code such as "en"). Empty = auto-detect,
+    # which handles bilingual callers but can mis-script short utterances (names).
+    stt_language: str = ""
 
     @classmethod
     def from_dict(cls, d: dict) -> "AgentConfig":
@@ -82,4 +85,5 @@ class AgentConfig:
             persona=d.get("persona", ""),
             voice_id=d.get("voice_id", DEFAULT_VOICE_ID),
             model=d.get("model", DEFAULT_MODEL),
+            stt_language=d.get("stt_language") or "",
         )

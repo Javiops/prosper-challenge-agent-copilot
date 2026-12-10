@@ -26,6 +26,7 @@ export type AgentConfig = {
   initial_node: string
   voice_id: string
   model: string
+  stt_language?: string
   nodes: AgentNode[]
 }
 
@@ -82,6 +83,7 @@ export type Call = {
   caller?: string
   created_at: number
   duration_secs?: number
+  latencies?: number[]
   client_flag?: string
   transcript: Turn[]
   path?: { node: string }[]

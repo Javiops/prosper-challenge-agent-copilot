@@ -12,6 +12,7 @@ export function useTestCall(onEnded: () => void) {
   const [turns, setTurns] = useState<Turn[]>([])
   const [node, setNode] = useState<string | null>(null)
   const [visited, setVisited] = useState<string[]>([])
+  const [latency, setLatency] = useState<number | null>(null)
   const [botSpeaking, setBotSpeaking] = useState(false)
   const [userSpeaking, setUserSpeaking] = useState(false)
   const client = useRef<PipecatClient | null>(null)
@@ -34,7 +35,7 @@ export function useTestCall(onEnded: () => void) {
 
   const start = useCallback(async (agentId: string, config: AgentConfig) => {
     seen.current = new Set()
-    setError(null); setTurns([]); setVisited([]); setNode(null); nodeRef.current = null
+    setError(null); setTurns([]); setVisited([]); setNode(null); setLatency(null); nodeRef.current = null
     setState('connecting')
     const pc = new PipecatClient({
       transport: new SmallWebRTCTransport(),
@@ -66,7 +67,8 @@ export function useTestCall(onEnded: () => void) {
           seen.current.add(key)
           pushAgentText(d.text.trim())
         },
-        onServerMessage: (m: { type?: string; node?: string }) => {
+        onServerMessage: (m: { type?: string; node?: string; seconds?: number }) => {
+          if (m?.type === 'latency' && typeof m.seconds === 'number') setLatency(m.seconds)
           if (m?.type === 'node_changed' && m.node) {
             nodeRef.current = m.node
             setNode(m.node)
@@ -96,7 +98,7 @@ export function useTestCall(onEnded: () => void) {
 
   useEffect(() => () => { client.current?.disconnect() }, [])
 
-  return { state, error, turns, node, visited, botSpeaking, userSpeaking, start, stop }
+  return { state, error, turns, node, visited, latency, botSpeaking, userSpeaking, start, stop }
 }
 
 export function CallPanel({ call, onClose }: { call: ReturnType<typeof useTestCall>; onClose: () => void }) {
@@ -115,6 +117,7 @@ export function CallPanel({ call, onClose }: { call: ReturnType<typeof useTestCa
           {call.state === 'error' && 'failed'}
         </span>
         {call.node && <span className="pill">node: {call.node}</span>}
+        {call.latency !== null && <span className="muted small" title="Time from when you stopped speaking to when the agent started">reply in {call.latency}s</span>}
         <span className="spacer" />
         {live ? <button className="btn btn-danger btn-sm" onClick={call.stop}>Hang up</button>
           : <button className="btn btn-sm" onClick={onClose}>Close</button>}

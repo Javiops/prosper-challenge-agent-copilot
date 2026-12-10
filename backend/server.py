@@ -121,7 +121,7 @@ BLANK_AGENT = {
     "persona": "You are a warm, efficient assistant for a healthcare clinic. Your responses are spoken aloud, so avoid emojis, lists, or anything that can't be read out. Keep replies to one or two short sentences. Always use an available function to move the conversation forward.",
     "initial_node": "greeting",
     "voice_id": "21m00Tcm4TlvDq8ikWAM",
-    "model": "gpt-4o",
+    "model": "gpt-4.1-mini",
     "nodes": [
         {"name": "greeting", "task_messages": [{"role": "developer", "content": "Greet the caller and ask how you can help."}],
          "edges": [{"function": "finish", "description": "Call when the caller has nothing else to ask.", "target": "goodbye", "properties": {}, "required": []}]},
@@ -602,6 +602,7 @@ async def _start_test_call(connection, request_data: dict) -> None:
             "transitions": data["transitions"],
             "state": data["state"],
             "duration_secs": data["duration_secs"],
+            "latencies": data.get("latencies", []),
         })
 
     runner_args = SmallWebRTCRunnerArguments(webrtc_connection=connection, body=request_data)

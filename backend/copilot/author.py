@@ -25,7 +25,7 @@ def _validation_errors(cfg: dict) -> list[str]:
 
 def _fill_defaults(new: dict, old: Optional[dict]) -> dict:
     old = old or {}
-    for k in ("voice_id", "model"):
+    for k in ("voice_id", "model", "stt_language"):
         if not new.get(k) and old.get(k):
             new[k] = old[k]
     for n in new.get("nodes", []):

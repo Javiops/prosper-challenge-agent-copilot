@@ -46,9 +46,18 @@ function AgentSettings({ config, guidelines, lint, readOnly, onChange, onGuideli
         </select>
       </Field>
       <div className="row">
-        <Field label="LLM model"><input value={config.model} disabled={readOnly} onChange={(e) => set({ model: e.target.value })} /></Field>
+        <Field label="LLM model" hint="mini = faster replies">
+          <input list="llm-models" value={config.model} disabled={readOnly} onChange={(e) => set({ model: e.target.value })} />
+          <datalist id="llm-models"><option value="gpt-4.1-mini" /><option value="gpt-4.1" /><option value="gpt-4o" /><option value="gpt-4o-mini" /></datalist>
+        </Field>
         <Field label="ElevenLabs voice id"><input value={config.voice_id} disabled={readOnly} onChange={(e) => set({ voice_id: e.target.value })} /></Field>
       </div>
+      <Field label="Speech-to-text language" hint="pin it if names come out garbled">
+        <select value={config.stt_language ?? ''} disabled={readOnly} onChange={(e) => set({ stt_language: e.target.value })}>
+          <option value="">Auto-detect (bilingual callers)</option>
+          <option value="en">English</option><option value="es">Spanish</option>
+        </select>
+      </Field>
       <Field label="Client guidelines" hint="the spec the Copilot builds, reviews and tests against">
         <textarea rows={12} value={guidelines} disabled={readOnly} placeholder="Paste the clinic's guidelines here…" onChange={(e) => onGuidelines(e.target.value)} />
       </Field>

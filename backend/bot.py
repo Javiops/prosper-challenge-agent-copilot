@@ -24,6 +24,7 @@ from dotenv import load_dotenv
 from loguru import logger
 
 from pipecat.audio.vad.silero import SileroVADAnalyzer
+from pipecat.observers.user_bot_latency_observer import UserBotLatencyObserver
 from pipecat.pipeline.pipeline import Pipeline
 from pipecat.pipeline.worker import PipelineParams, PipelineWorker
 from pipecat.processors.aggregators.llm_context import LLMContext
@@ -69,7 +70,12 @@ async def run_bot(
     config = builder.config
     logger.info(f"Starting '{config.name}' with {len(config.nodes)} nodes")
 
-    stt = ElevenLabsRealtimeSTTService(api_key=os.environ["ELEVENLABS_API_KEY"])
+    stt = ElevenLabsRealtimeSTTService(
+        api_key=os.environ["ELEVENLABS_API_KEY"],
+        # Pinning the language avoids auto-detect mis-scripting short answers
+        # (e.g. a name transcribed in another alphabet); empty keeps auto-detect.
+        settings=ElevenLabsRealtimeSTTService.Settings(language=config.stt_language or None),
+    )
     tts = ElevenLabsTTSService(
         api_key=os.environ["ELEVENLABS_API_KEY"],
         settings=ElevenLabsTTSService.Settings(voice=config.voice_id),
@@ -94,8 +100,22 @@ async def run_bot(
         ]
     )
 
+    # Response latency (caller stops speaking -> agent starts speaking), per turn.
+    # Saved on the call so slow nodes/models show up next to the transcript.
+    latencies: list[float] = []
+    latency_observer = UserBotLatencyObserver()
+
+    @latency_observer.event_handler("on_latency_measured")
+    async def on_latency_measured(_observer, seconds: float):
+        latencies.append(round(seconds, 2))
+        try:
+            await worker.rtvi.send_server_message({"type": "latency", "seconds": round(seconds, 2)})
+        except Exception:
+            pass
+
     worker = PipelineWorker(
         pipeline,
+        observers=[latency_observer],
         params=PipelineParams(enable_metrics=True, enable_usage_metrics=True),
         idle_timeout_secs=runner_args.pipeline_idle_timeout_secs,
     )
@@ -159,6 +179,7 @@ async def run_bot(
                         "transitions": transitions,
                         "state": dict(flow_manager.state),
                         "duration_secs": round(time.time() - started_at, 1),
+                        "latencies": latencies,
                     }
                 )
             except Exception as e:

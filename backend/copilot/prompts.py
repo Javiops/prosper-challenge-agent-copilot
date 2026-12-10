@@ -8,7 +8,7 @@ An agent is JSON with this shape:
   "name": str,
   "persona": str,               // global system prompt applied to every node (tone, rules that always apply)
   "initial_node": str,          // name of the first node
-  "voice_id": str, "model": str,// keep the existing values unless asked to change them
+  "voice_id": str, "model": str, "stt_language": str, // keep the existing values unless asked to change them
   "nodes": [
     {
       "name": "snake_case_name",
