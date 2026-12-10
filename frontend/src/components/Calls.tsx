@@ -1,9 +1,11 @@
 import { useMemo, useState } from 'react'
-import type { Call, Issue } from '../types'
+import type { Call, Issue, IssueCluster } from '../types'
 import { Transcript } from './Tests'
 
 type Props = {
   calls: Call[]
+  clusters: IssueCluster[]
+  onRecluster: () => void
   busy: string | null
   onReview: (callIds?: string[], force?: boolean) => void
   onFix: (issueIds: string[]) => void
@@ -14,7 +16,8 @@ type Props = {
 const SEV = { high: 0, medium: 1, low: 2 }
 
 export default function Calls(p: Props) {
-  const [view, setView] = useState<'issues' | 'calls'>('issues')
+  const [view, setView] = useState<'causes' | 'issues' | 'calls'>('causes')
+  const [openCluster, setOpenCluster] = useState<number | null>(null)
   const [openCall, setOpenCall] = useState<string | null>(null)
   const [picked, setPicked] = useState<string[]>([])
   const unreviewed = p.calls.filter((c) => !c.review && c.transcript.length).length
@@ -30,6 +33,14 @@ export default function Calls(p: Props) {
     return Object.entries(m).sort((a, b) => b[1] - a[1])
   }, [open])
 
+  // Clusters come from the last grouping; only open issues count.
+  const openIds = useMemo(() => new Set(open.map((x) => x.issue.id)), [open])
+  const byId = useMemo(() => Object.fromEntries(issues.map((x) => [x.issue.id, x])), [issues])
+  const liveClusters = useMemo(() => p.clusters
+    .map((c) => ({ ...c, open: c.issue_ids.filter((id) => openIds.has(id)) }))
+    .filter((c) => c.open.length > 0), [p.clusters, openIds])
+  const ungrouped = open.filter((x) => !p.clusters.some((c) => c.issue_ids.includes(x.issue.id))).length
+
   const toggle = (id: string) => setPicked((x) => (x.includes(id) ? x.filter((y) => y !== id) : [...x, id]))
 
   return (
@@ -40,11 +51,48 @@ export default function Calls(p: Props) {
           {unreviewed ? `Detect issues in ${unreviewed} new call${unreviewed > 1 ? 's' : ''}` : 'All calls reviewed'}
         </button>
         <div className="seg">
+          <button className={view === 'causes' ? 'on' : ''} onClick={() => setView('causes')}>Causes ({liveClusters.length})</button>
           <button className={view === 'issues' ? 'on' : ''} onClick={() => setView('issues')}>Issues ({open.length})</button>
           <button className={view === 'calls' ? 'on' : ''} onClick={() => setView('calls')}>Calls ({p.calls.length})</button>
         </div>
       </div>
       {p.busy && <div className="thinking small">{p.busy}</div>}
+
+      {view === 'causes' && (
+        <>
+          <div className="small muted">
+            {open.length} open issue(s) grouped into {liveClusters.length} root cause(s). Fix a cause and every call it affects is covered.
+            {' '}{ungrouped > 0 && <span className="warn">{ungrouped} new issue(s) not grouped yet. </span>}
+            <button className="link small" disabled={!!p.busy} onClick={p.onRecluster}>Regroup</button>
+          </div>
+          {liveClusters.length === 0 && <div className="muted small">No open issues.</div>}
+          <ul className="issue-list">
+            {liveClusters.map((c, i) => (
+              <li key={i} className={`card issue sev-${c.severity}`}>
+                <div className="card-head" onClick={() => setOpenCluster(openCluster === i ? null : i)}>
+                  <span className={`sev sev-${c.severity}`}>{c.severity}</span>
+                  <strong className="grow">{c.title}</strong>
+                  <span className="pill">{new Set(c.open.map((id) => id.split('#')[0])).size} call(s) · {c.open.length} issue(s)</span>
+                </div>
+                <div className="card-body">
+                  {c.node && <div className="small"><button className="chip" onClick={() => p.onFocusNode(c.node!)}>node: {c.node}</button></div>}
+                  {c.root_cause && <div className="small"><strong>Root cause:</strong> {c.root_cause}</div>}
+                  {c.fix && <div className="small"><strong>Fix:</strong> {c.fix}</div>}
+                  {openCluster === i && (
+                    <ul className="small cluster-issues">
+                      {c.open.map((id) => byId[id] && <li key={id}>{byId[id].issue.title} <span className="muted">· {byId[id].call.caller ?? byId[id].call.id}</span></li>)}
+                    </ul>
+                  )}
+                  <div className="proposal-actions">
+                    <button className="btn btn-primary btn-sm" disabled={!!p.busy} onClick={() => p.onFix(c.open)}>Fix this cause</button>
+                    <button className="btn btn-sm btn-ghost" onClick={() => setOpenCluster(openCluster === i ? null : i)}>{openCluster === i ? 'Hide issues' : 'Show issues'}</button>
+                  </div>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
 
       {view === 'issues' && (
         <>

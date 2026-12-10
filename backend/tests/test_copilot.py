@@ -126,3 +126,14 @@ async def test_autopilot_revises_until_tests_pass():
     assert [r["passed"] for r in out["rounds"]] == [0, 1]
     assert out["diff"]["agent"] == ["persona"]
     assert any(e["stage"] == "revise" for e in events)
+
+
+@pytest.mark.asyncio
+async def test_cluster_keeps_every_issue_once():
+    issues = [{"id": f"c{i}#1", "title": t, "severity": sev, "category": "x", "node": "n", "fix": "f"}
+              for i, (t, sev) in enumerate([("no DOB", "medium"), ("no DOB again", "medium"), ("chest pain", "high")])]
+    llm = FakeLLM(json_responses=[{"clusters": [
+        {"title": "Never asks DOB", "severity": "medium", "issue_ids": ["c0#1", "c1#1", "c0#1", "bogus"]}]}])
+    out = await reviewer.cluster_issues(llm, issues)
+    assert out[0]["title"] == "chest pain"            # dropped by the model -> kept, sorted first (high)
+    assert out[1]["issue_ids"] == ["c0#1", "c1#1"] and out[1]["calls"] == 2

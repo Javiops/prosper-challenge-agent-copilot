@@ -80,3 +80,43 @@ async def propose_fix(llm: LLM, issues: list[tuple[dict, dict]], config: dict, g
         "without breaking the other paths. Explain the root cause in `changes`. Include a scenario that reproduces each issue."
     )
     return await propose(llm, instruction, config, guidelines, evidence="\n\n---\n\n".join(evidence))
+
+
+async def cluster_issues(llm: LLM, issues: list[dict]) -> list[dict]:
+    """Group open issues by root cause. Every issue ends up in exactly one cluster."""
+    if not issues:
+        return []
+    listing = "\n".join(
+        f"- {i['id']} [{i['severity']}, {i['category']}, node {i.get('node')}] {i['title']}: {i.get('fix', '')}"
+        for i in issues
+    )
+    out = await llm.complete_json([
+        {"role": "system", "content": prompts.CLUSTER_SYSTEM},
+        {"role": "user", "content": "ISSUES:\n" + listing},
+    ], temperature=0)
+    known = {i["id"]: i for i in issues}
+    seen: set[str] = set()
+    clusters = []
+    for c in out.get("clusters") or []:
+        ids = []
+        for x in c.get("issue_ids") or []:
+            if x in known and x not in seen:
+                ids.append(x)
+                seen.add(x)
+        if not ids:
+            continue
+        clusters.append({
+            "title": c.get("title") or known[ids[0]]["title"],
+            "root_cause": c.get("root_cause", ""),
+            "node": c.get("node"),
+            "severity": c.get("severity") or known[ids[0]]["severity"],
+            "fix": c.get("fix", ""),
+            "issue_ids": ids,
+            "calls": len({x.split("#")[0] for x in ids}),
+        })
+    for i in issues:  # anything the model dropped stays visible as its own cluster
+        if i["id"] not in seen:
+            clusters.append({"title": i["title"], "root_cause": "", "node": i.get("node"), "severity": i["severity"],
+                             "fix": i.get("fix", ""), "issue_ids": [i["id"]], "calls": 1})
+    order = {"high": 0, "medium": 1, "low": 2}
+    return sorted(clusters, key=lambda c: (order.get(c["severity"], 3), -c["calls"]))

@@ -46,6 +46,17 @@ export type Agent = {
   versions: Version[]
   lint: LintIssue[]
   last_test_run?: TestRun
+  issue_clusters?: IssueCluster[]
+}
+
+export type IssueCluster = {
+  title: string
+  root_cause: string
+  node?: string | null
+  severity: 'high' | 'medium' | 'low'
+  fix: string
+  issue_ids: string[]
+  calls: number
 }
 
 export type Turn = { role: 'agent' | 'caller'; text: string; node?: string | null }

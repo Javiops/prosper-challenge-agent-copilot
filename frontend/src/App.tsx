@@ -148,7 +148,7 @@ export default function App() {
   const fixIssues = async (issueIds: string[]) => {
     if (!agent || !draft) return
     setTab('copilot')
-    setChat((c) => [...c, { role: 'user', content: `Fix ${issueIds.length > 1 ? `these ${issueIds.length} issues` : 'this issue'}: ${issueIds.map((id) => calls.flatMap((x) => x.review?.issues ?? []).find((i) => i.id === id)?.title).join('; ')}` }])
+    setChat((c) => [...c, { role: 'user', content: `Fix ${issueIds.length > 1 ? `these ${issueIds.length} issues` : 'this issue'}: ${[...new Set(issueIds.map((id) => calls.flatMap((x) => x.review?.issues ?? []).find((i) => i.id === id)?.title))].slice(0, 4).join('; ')}${issueIds.length > 4 ? '…' : ''}` }])
     setBusyFor('copilot', 'Diagnosing the root cause and writing a regression test from the call…')
     try {
       const p = await api.fix(agent.id, issueIds, draft)
@@ -226,8 +226,17 @@ export default function App() {
   // ---- calls & tests ---------------------------------------------------------
   const review = async (ids?: string[], force = false) => {
     if (!agent) return
-    setBusyFor('calls', 'Reviewing calls against the guidelines…')
-    try { setCalls(await api.reviewCalls(agent.id, ids, force)) } catch (e) { notify((e as Error).message, true) } finally { setBusyFor('calls', null) }
+    setBusyFor('calls', 'Reviewing calls against the guidelines, then grouping issues by root cause…')
+    try {
+      setCalls(await api.reviewCalls(agent.id, ids, force))
+      const a = await api.getAgent(agent.id)
+      setAgent((cur) => (cur ? { ...cur, issue_clusters: a.issue_clusters } : cur))
+    } catch (e) { notify((e as Error).message, true) } finally { setBusyFor('calls', null) }
+  }
+  const recluster = async () => {
+    if (!agent) return
+    setBusyFor('calls', 'Grouping issues by root cause…')
+    try { const c = await api.cluster(agent.id); setAgent({ ...agent, issue_clusters: c }) } catch (e) { notify((e as Error).message, true) } finally { setBusyFor('calls', null) }
   }
   const issueStatus = async (issueId: string, status: string) => {
     if (!agent) return
@@ -376,7 +385,7 @@ export default function App() {
           {tab === 'copilot' && <Copilot messages={chat} busy={busy.copilot} hasAgentNodes={draft.nodes.length > 0} hasGuidelines={!!guidelines.trim()}
             openIssues={openIssues.length} proposal={proposal} proposalRun={proposalRun} onSend={sendChat}
             onAccept={acceptProposal} onReject={rejectProposal} onRunTests={verifyProposal} onAutopilot={runAutopilot} onGoToCalls={() => setTab('calls')} />}
-          {tab === 'calls' && <Calls calls={calls} busy={busy.calls} onReview={review} onFix={fixIssues} onIssueStatus={issueStatus}
+          {tab === 'calls' && <Calls calls={calls} clusters={agent.issue_clusters ?? []} onRecluster={recluster} busy={busy.calls} onReview={review} onFix={fixIssues} onIssueStatus={issueStatus}
             onFocusNode={(n) => { setPreview(null); setSelected({ node: n }) }} />}
           {tab === 'tests' && <Tests scenarios={agent.scenarios} lastRun={agent.last_test_run} busy={busy.tests} hasGuidelines={!!guidelines.trim()}
             onGenerate={generateScenarios} onRun={runTests}

@@ -280,7 +280,32 @@ async def review_calls(agent_id: str, body: ReviewBody):
             return call
 
     await asyncio.gather(*(one(c) for c in calls))
+    if calls:
+        await _recluster(agent_id, llm)
     return store.list_calls(agent_id)
+
+
+def _open_issues(agent_id: str) -> list[dict]:
+    return [i for c in store.list_calls(agent_id) for i in (c.get("review") or {}).get("issues", [])
+            if i.get("status") == "open"]
+
+
+async def _recluster(agent_id: str, llm) -> list[dict]:
+    try:
+        clusters = await reviewer.cluster_issues(llm, _open_issues(agent_id))
+    except Exception as e:
+        logger.warning(f"clustering failed: {e}")
+        return []
+    agent = store.get_agent(agent_id)
+    agent["issue_clusters"] = clusters
+    store.save_agent(agent)
+    return clusters
+
+
+@app.post("/api/agents/{agent_id}/issues/cluster")
+async def cluster(agent_id: str):
+    _agent_or_404(agent_id)
+    return await _recluster(agent_id, get_llm())
 
 
 def _find_issue(agent_id: str, issue_id: str) -> tuple[dict, dict]:
@@ -424,7 +449,7 @@ async def copilot_fix(agent_id: str, body: FixBody):
     by_call: dict[str, tuple[dict, list[dict]]] = {}
     for iss, call in pairs:
         by_call.setdefault(call["id"], (call, []))[1].append(iss)
-    merged = [
+    merged_all = [
         (call, issues[0] if len(issues) == 1 else {
             "title": "; ".join(i["title"] for i in issues),
             "evidence": "\n".join(i.get("evidence", "") for i in issues),
@@ -432,8 +457,11 @@ async def copilot_fix(agent_id: str, body: FixBody):
         })
         for call, issues in by_call.values()
     ]
+    # A cause seen in many calls: a few representative calls are enough evidence
+    # and regression tests; the fix still resolves every selected issue.
+    merged = merged_all[:3]
     proposal, regressions = await asyncio.gather(
-        reviewer.propose_fix(llm, pairs, config, guidelines),
+        reviewer.propose_fix(llm, pairs[:6], config, guidelines),
         asyncio.gather(*(reviewer.scenario_from_call(llm, call, iss) for call, iss in merged)),
     )
     # Regression scenarios reproduce the production calls; the Copilot's own

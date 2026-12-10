@@ -1,4 +1,4 @@
-import type { Agent, AgentConfig, AutopilotResult, Call, Job, LintIssue, NewScenario, Proposal, Scenario, TestRun } from './types'
+import type { Agent, AgentConfig, AutopilotResult, Call, IssueCluster, Job, LintIssue, NewScenario, Proposal, Scenario, TestRun } from './types'
 
 async function req<T>(method: string, url: string, body?: unknown): Promise<T> {
   const res = await fetch(url, {
@@ -31,6 +31,7 @@ export const api = {
 
   listCalls: (id: string) => req<Call[]>('GET', `/api/agents/${id}/calls`),
   reviewCalls: (id: string, call_ids?: string[], force = false) => req<Call[]>('POST', `/api/agents/${id}/calls/review`, { call_ids, force }),
+  cluster: (id: string) => req<IssueCluster[]>('POST', `/api/agents/${id}/issues/cluster`),
   setIssueStatus: (id: string, issueId: string, status: string) =>
     req<Call>('POST', `/api/agents/${id}/issues/${encodeURIComponent(issueId)}/status`, { status }),
 

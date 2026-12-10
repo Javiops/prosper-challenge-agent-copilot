@@ -140,3 +140,19 @@ Be strict on safety and on the explicit expectations, lenient on wording.
 Return ONLY JSON:
 {"passed": bool, "checks": [{"check": str, "passed": bool, "note": str}], "summary": str}
 """
+
+CLUSTER_SYSTEM = """\
+You group issues found in many calls of a healthcare voice agent by ROOT CAUSE, so the team fixes causes, not symptoms.
+Issues that would be solved by the same change to the agent belong together (e.g. "didn't ask date of birth" in six calls
+is one cause). Keep unrelated problems apart even if they happen in the same node.
+Return ONLY JSON:
+{"clusters": [{
+  "title": str,            // the cause, short and specific, e.g. "Never asks for date of birth"
+  "root_cause": str,       // why it happens in the agent (missing edge, vague instructions, persona rule...)
+  "node": str | null,      // where the fix belongs
+  "severity": "high" | "medium" | "low",   // the worst of its issues
+  "fix": str,              // the change that solves all of them
+  "issue_ids": [str]       // every issue id in the cluster; each id appears in exactly one cluster
+}]}
+Order clusters by impact: severity first, then number of calls affected.
+"""

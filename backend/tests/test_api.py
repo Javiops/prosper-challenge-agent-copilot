@@ -59,12 +59,17 @@ def test_review_fix_and_accept_loop(client):
             return {"reply": "Added emergency path", "summary": "Add emergency escalation", "changes": ["..."], "agent": cfg, "scenarios": []}
         if sys.startswith("You grade"):
             return {"passed": True, "checks": [], "summary": "ok"}
+        if sys.startswith("You group issues"):
+            ids = [line.split()[1] for line in messages[1]["content"].splitlines()[1:]]
+            return {"clusters": [{"title": "No emergency path", "severity": "high", "issue_ids": ids}]}
         raise AssertionError(sys[:40])
 
     server.set_llm(FakeLLM(json_fn=json_fn))
     calls = client.post("/api/agents/agt_bayview/calls/review", json={}).json()
     assert all(c.get("review") for c in calls)
     issue_id = calls[0]["review"]["issues"][0]["id"]
+    clusters = client.get("/api/agents/agt_bayview").json()["issue_clusters"]
+    assert len(clusters) == 1 and len(clusters[0]["issue_ids"]) == 8 and clusters[0]["calls"] == 8
 
     p = client.post("/api/agents/agt_bayview/copilot/fix", json={"issue_ids": [issue_id]}).json()
     assert p["diff"]["nodes_added"] == ["emergency"]
@@ -91,7 +96,7 @@ def test_copilot_without_key(client, monkeypatch):
 def test_calls_without_caller_turns_are_not_reviewed(client):
     server.store.save_call({"agent_id": "agt_bayview", "version": 1, "source": "test_call",
                             "transcript": [{"role": "agent", "text": "Hello!", "node": "greeting"}]})
-    llm = FakeLLM(json_fn=lambda m: {"summary": "s", "outcome": "resolved", "issues": []})
+    llm = FakeLLM(json_fn=lambda m: {"summary": "s", "outcome": "resolved", "issues": [], "clusters": []})
     server.set_llm(llm)
     calls = client.post("/api/agents/agt_bayview/calls/review", json={}).json()
     silent = [c for c in calls if c["source"] == "test_call"][0]
