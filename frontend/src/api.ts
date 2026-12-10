@@ -40,7 +40,7 @@ export const api = {
   editScenario: (id: string, sid: string, patch: Partial<Pick<Scenario, 'name' | 'caller' | 'assertions' | 'graph'>>) => req<Scenario[]>('PATCH', `/api/agents/${id}/scenarios/${sid}`, patch),
   deleteScenario: (id: string, sid: string) => req<Scenario[]>('DELETE', `/api/agents/${id}/scenarios/${sid}`),
   generateScenarios: (id: string) => req<Scenario[]>('POST', `/api/agents/${id}/scenarios/generate`),
-  runTests: (id: string, body: { config?: AgentConfig; scenario_ids?: string[]; compare_with_current?: boolean; trials?: number }) =>
+  runTests: (id: string, body: { config?: AgentConfig; scenario_ids?: string[]; compare_with_current?: boolean; trials?: number; candidates?: NewScenario[] }) =>
     req<Job<TestRun>>('POST', `/api/agents/${id}/tests/run`, { ...body, background: true }),
 
   chat: (id: string, body: { instruction: string; config: AgentConfig; history: { role: string; content: string }[]; guidelines?: string }) =>

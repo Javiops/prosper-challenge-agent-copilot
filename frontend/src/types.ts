@@ -129,6 +129,8 @@ export type ScenarioResult = {
   ended: string
   error?: string
   suspect_graph?: string[]
+  candidate?: boolean
+  admission?: { status: 'admit' | 'not_fixed_yet' | 'too_strict' | 'no_repro' | 'error'; reason: string; recommended: boolean }
   pass_rate?: number
   trials?: number
   wins?: number

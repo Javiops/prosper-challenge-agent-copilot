@@ -181,3 +181,4 @@ blockquote { margin: 0; padding: 6px 10px; border-left: 3px solid var(--line); b
 .findings { list-style: none; padding: 0; margin: 6px 0 0; display: grid; gap: 8px; }
 .row-actions { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 4px; }
 .suite-review { border-color: #c7d2fe; }
+.new-tests { margin: 6px 0; } .new-tests > ul { list-style: none; padding: 0; margin: 4px 0; display: grid; gap: 6px; } .new-tests label { cursor: pointer; }

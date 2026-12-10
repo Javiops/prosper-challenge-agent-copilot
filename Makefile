@@ -29,6 +29,9 @@ dev-ui: ## Start the Vite dev server on http://localhost:5173 (proxies /api to :
 bot: ## Original standalone bot with Pipecat's prebuilt client (http://localhost:7860/client)
 	uv run --directory $(PROJECT) python bot.py
 
+eval-judge:  ## measure the judge against hand-labelled transcripts (needs OPENAI_API_KEY)
+	uv run --directory backend python -m evals.judge_eval
+
 test: ## Run the backend test suite (no API keys or network needed)
 	uv run --directory $(PROJECT) pytest -q
 

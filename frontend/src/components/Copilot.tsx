@@ -19,6 +19,8 @@ type Props = {
   onRunTests: () => void
   onAutopilot: () => void
   onGoToCalls: () => void
+  picked: Record<string, boolean>
+  onPick: (name: string, on: boolean) => void
 }
 
 const SUGGESTIONS = [
@@ -50,7 +52,7 @@ export default function Copilot(p: Props) {
         {p.messages.map((m, i) => (
           <div key={i} className={`msg msg-${m.role} ${m.error ? 'msg-error' : ''}`}>
             <div className="msg-text">{m.content}</div>
-            {m.proposal && <ProposalCard proposal={m.proposal} active={p.proposal === m.proposal} run={p.proposal === m.proposal ? p.proposalRun : null}
+            {m.proposal && <ProposalCard proposal={m.proposal} active={p.proposal === m.proposal} picked={p.picked} onPick={p.onPick} run={p.proposal === m.proposal ? p.proposalRun : null}
               busy={p.busy} onAccept={p.onAccept} onReject={p.onReject} onRunTests={p.onRunTests} onAutopilot={p.onAutopilot} />}
           </div>
         ))}
@@ -67,9 +69,48 @@ export default function Copilot(p: Props) {
   )
 }
 
-function ProposalCard({ proposal, active, run, busy, onAccept, onReject, onRunTests, onAutopilot }: {
+const ADMISSION_LABEL: Record<string, string> = {
+  admit: 'catches the bug', not_fixed_yet: 'valid, not fixed yet', too_strict: 'graph check too strict',
+  no_repro: "doesn't reproduce", error: 'could not validate',
+}
+
+function NewTests({ proposal, run, picked, onPick, active }: {
+  proposal: Proposal; run: TestRun | null; picked: Record<string, boolean>; onPick: (name: string, on: boolean) => void; active: boolean
+}) {
+  const verdict = (name: string) => run?.results.find((r) => r.candidate && r.name === name)?.admission
+  return (
+    <div className="new-tests small">
+      <strong>New tests with this change</strong>
+      <span className="muted"> · a test is added only if it fails on the current version and passes with the change{!run && ' (Verify to check)'}</span>
+      <ul>
+        {proposal.scenarios.map((s) => {
+          const v = verdict(s.name)
+          return (
+            <li key={s.name}>
+              <label>
+                <input type="checkbox" disabled={!active} checked={picked[s.name] !== false} onChange={(e) => onPick(s.name, e.target.checked)} />{' '}
+                <strong>{s.name}</strong>
+                {v && <span className={`pill ${v.status === 'admit' ? 'pill-added' : v.status === 'no_repro' || v.status === 'error' ? 'pill-removed' : 'pill-changed'}`} title={v.reason}>{ADMISSION_LABEL[v.status]}</span>}
+              </label>
+              <ul className="assertions">
+                {(s.assertions?.length ? s.assertions : [s.expected ?? '']).map((a, i) => <li key={i}>{a}</li>)}
+                {(s.graph?.reach ?? []).map((n) => <li key={`r${n}`} className="mono">reaches {n}</li>)}
+                {(s.graph?.avoid ?? []).map((n) => <li key={`a${n}`} className="mono">never enters {n}{v?.status === 'too_strict' ? ' (will be dropped)' : ''}</li>)}
+                {(s.graph?.call ?? []).map((n) => <li key={`c${n}`} className="mono">calls {n}</li>)}
+              </ul>
+              {v && v.status !== 'admit' && <div className="muted">{v.reason}</div>}
+            </li>
+          )
+        })}
+      </ul>
+    </div>
+  )
+}
+
+function ProposalCard({ proposal, active, run, busy, onAccept, onReject, onRunTests, onAutopilot, picked, onPick }: {
   proposal: Proposal; active: boolean; run: TestRun | null; busy: string | null
   onAccept: () => void; onReject: () => void; onRunTests: () => void; onAutopilot: () => void
+  picked: Record<string, boolean>; onPick: (name: string, on: boolean) => void
 }) {
   const allPass = !!run && run.results.every((r) => r.passed)
   if (!proposal.agent || !proposal.diff) {
@@ -90,9 +131,7 @@ function ProposalCard({ proposal, active, run, busy, onAccept, onReject, onRunTe
         {d.agent.map((f) => <span key={f} className="pill pill-changed">~ agent.{f}</span>)}
       </div>
       {proposal.lint.length > 0 && <div className="small muted">{proposal.lint.length} lint note(s){errors.length ? `, ${errors.length} error(s)` : ''}</div>}
-      {proposal.scenarios.length > 0 && (
-        <div className="small"><strong>Tests that come with it:</strong> {proposal.scenarios.map((s) => s.name).join(' · ')}</div>
-      )}
+      {proposal.scenarios.length > 0 && <NewTests proposal={proposal} run={run} picked={picked} onPick={onPick} active={active} />}
       {proposal.open_questions.length > 0 && <OpenQuestions items={proposal.open_questions} />}
       {run && <RunSummary run={run} />}
       {active ? (

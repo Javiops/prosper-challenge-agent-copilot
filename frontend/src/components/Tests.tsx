@@ -37,7 +37,8 @@ export function RunSummary({ run }: { run: TestRun }) {
               {r.passed ? '✔' : '✖'} {r.name} <span className="muted small">{counted(r).filter((c) => c.passed).length}/{counted(r).length}{b && ` (was ${counted(b).filter((c) => c.passed).length}/${counted(b).length})`}</span>{(r.trials ?? 1) > 1 && <span className="muted"> · {r.wins}/{r.trials} runs</span>}
               {r.error && <span className="muted small"> · error</span>}
               {!!r.suspect_graph?.length && <span className="pill pill-changed" title={`Every assertion passed; only ${r.suspect_graph.join(', ')} failed`}>graph check too strict?</span>}
-              {b && b.passed !== r.passed && <span className={`pill ${r.passed ? 'pill-added' : 'pill-removed'}`}>{r.passed ? 'now passes' : 'now fails'}</span>}
+              {r.candidate && <span className="pill">new test</span>}
+              {!r.candidate && b && b.passed !== r.passed && <span className={`pill ${r.passed ? 'pill-added' : 'pill-removed'}`}>{r.passed ? 'now passes' : 'now fails'}</span>}
             </li>
           )
         })}

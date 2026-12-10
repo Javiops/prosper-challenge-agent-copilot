@@ -29,6 +29,14 @@ export default function App() {
   const [chat, setChat] = useState<ChatMsg[]>([])
   const [proposal, setProposal] = useState<Proposal | null>(null)
   const [proposalRun, setProposalRun] = useState<TestRun | null>(null)
+  // New tests that come with a proposal: which ones to add on Accept. Defaults follow the
+  // red/green admission check once the proposal has been verified.
+  const [picked, setPicked] = useState<Record<string, boolean>>({})
+  useEffect(() => { setPicked(Object.fromEntries((proposal?.scenarios ?? []).map((s) => [s.name, true]))) }, [proposal])
+  useEffect(() => {
+    const cands = proposalRun?.results.filter((r) => r.candidate && r.admission) ?? []
+    if (cands.length) setPicked((cur) => ({ ...cur, ...Object.fromEntries(cands.map((r) => [r.name, r.admission!.recommended])) }))
+  }, [proposalRun])
   const [preview, setPreview] = useState<Preview | null>(null)
   const [busy, setBusy] = useState<{ copilot: string | null; calls: string | null; tests: string | null }>({ copilot: null, calls: null, tests: null })
   const [toast, setToast] = useState<{ text: string; error?: boolean } | null>(null)
@@ -166,14 +174,9 @@ export default function App() {
     if (!agent || !proposal?.agent) return
     setBusyFor('copilot', `Simulating ${agent.scenarios.length + proposal.scenarios.length} scenario(s) on the proposal and on the current version, in parallel. This can take a minute…`)
     try {
-      // Make sure the proposal's own scenarios are part of the suite.
-      let scenarios = agent.scenarios
-      const missing = proposal.scenarios.filter((s) => !scenarios.some((x) => x.name === s.name))
-      if (missing.length) {
-        scenarios = await api.addScenarios(agent.id, missing.map((s) => ({ ...s, origin: s.origin ?? 'copilot' })))
-        setAgent({ ...agent, scenarios })
-      }
-      const job = await api.runTests(agent.id, { config: proposal.agent, compare_with_current: true, trials })
+      // The proposal's new tests run as candidates: validated (red on the current version,
+      // green on the proposal) but only added to the suite on Accept.
+      const job = await api.runTests(agent.id, { config: proposal.agent, compare_with_current: true, trials, candidates: proposal.scenarios })
       const run = await waitForJob(job, (m) => setBusyFor('copilot', `Verifying · ${m}`))
       setProposalRun(run)
     } catch (e) { notify((e as Error).message, true) } finally { setBusyFor('copilot', null) }
@@ -205,8 +208,11 @@ export default function App() {
   const acceptProposal = async () => {
     if (!agent || !proposal?.agent) return
     try {
-      const missing = proposal.scenarios.filter((s) => !agent.scenarios.some((x) => x.name === s.name))
-      if (missing.length) await api.addScenarios(agent.id, missing.map((s) => ({ ...s, origin: s.origin ?? 'copilot' })))
+      const verdict = (name: string) => proposalRun?.results.find((r) => r.candidate && r.name === name)?.admission?.status
+      const missing = proposal.scenarios
+        .filter((s) => picked[s.name] !== false && !agent.scenarios.some((x) => x.name === s.name))
+        .map((s) => ({ ...s, origin: s.origin ?? 'copilot', ...(verdict(s.name) === 'too_strict' ? { graph: {} } : {}) }))
+      if (missing.length) await api.addScenarios(agent.id, missing)
       const a = await api.saveAgent(agent.id, { config: proposal.agent, guidelines, message: proposal.summary ?? 'Copilot change', source: 'copilot', resolves: proposal.resolves ?? [] })
       setAgent(a); setDraft(a.config); setProposal(null); setPreview(null)
       setCalls(await api.listCalls(agent.id))
@@ -382,7 +388,7 @@ export default function App() {
           </nav>
           {tab === 'copilot' && <Copilot messages={chat} busy={busy.copilot} hasAgentNodes={draft.nodes.length > 0} hasGuidelines={!!guidelines.trim()}
             openIssues={openIssues.length} proposal={proposal} proposalRun={proposalRun} onSend={sendChat}
-            onAccept={acceptProposal} onReject={rejectProposal} onRunTests={verifyProposal} onAutopilot={runAutopilot} onGoToCalls={() => setTab('calls')} />}
+            onAccept={acceptProposal} onReject={rejectProposal} onRunTests={verifyProposal} onAutopilot={runAutopilot} picked={picked} onPick={(name, on) => setPicked((c) => ({ ...c, [name]: on }))} onGoToCalls={() => setTab('calls')} />}
           {tab === 'calls' && <Calls calls={calls} clusters={agent.issue_clusters ?? []} onRecluster={recluster} busy={busy.calls} onReview={review} onFix={fixIssues} onIssueStatus={issueStatus}
             onFocusNode={(n) => { setPreview(null); setSelected({ node: n }) }} />}
           {tab === 'tests' && <Tests trials={trials} onTrials={setTrials} scenarios={agent.scenarios} lastRun={agent.last_test_run} busy={busy.tests} hasGuidelines={!!guidelines.trim()}

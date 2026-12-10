@@ -27,7 +27,7 @@ from pydantic import BaseModel
 load_dotenv(Path(__file__).parent / ".env", override=True)
 
 from agent_builder import AgentBuilder, AgentConfig, lint  # noqa: E402
-from copilot.scenarios import normalize as normalize_scenario
+from copilot.scenarios import annotate_admission, normalize as normalize_scenario
 from copilot import author, reviewer, simulator  # noqa: E402
 from copilot.autopilot import autopilot  # noqa: E402
 from copilot.diff import diff_configs, is_empty  # noqa: E402
@@ -391,6 +391,7 @@ class RunTests(BaseModel):
     scenario_ids: Optional[list[str]] = None
     compare_with_current: bool = False     # also run on the current version (before/after)
     trials: int = 1                        # runs per scenario (majority vote)
+    candidates: list[dict] = []            # new tests proposed with a change: run, validated, not saved
     background: bool = False               # return a job that reports progress
 
 
@@ -409,6 +410,10 @@ async def _run_tests(agent_id: str, body: RunTests, emit=None):
     scenarios = agent.get("scenarios", [])
     if body.scenario_ids:
         scenarios = [s for s in scenarios if s["id"] in body.scenario_ids]
+    known = {s["name"] for s in scenarios}
+    candidates = [{**normalize_scenario(c), "id": f"cand{i}"} for i, c in enumerate(body.candidates)
+                  if c.get("caller") and c.get("name") not in known]
+    scenarios = scenarios + candidates
     if not scenarios:
         raise HTTPException(400, "No test scenarios yet. Generate them from the guidelines or from a call.")
     target = body.config or _current(agent)
@@ -440,6 +445,7 @@ async def _run_tests(agent_id: str, body: RunTests, emit=None):
         "baseline": results[1] if len(results) > 1 else None,
         "trials": trials,
     }
+    annotate_admission(run, {c["id"] for c in candidates})
     if not body.config:
         agent = store.get_agent(agent_id)  # re-read: the run can take a while
         agent["last_test_run"] = run
@@ -592,14 +598,20 @@ async def copilot_autopilot(agent_id: str, body: AutopilotBody):
         raise HTTPException(422, errors[0]["message"])
     known = {s["name"] for s in agent.get("scenarios", [])}
     suite = agent.get("scenarios", []) + [
-        {"id": f"new{i}", **s} for i, s in enumerate(body.scenarios) if s.get("name") not in known and s.get("caller")
+        {**normalize_scenario(s), "id": f"cand{i}"} for i, s in enumerate(body.scenarios) if s.get("name") not in known and s.get("caller")
     ]
     if not suite:
         raise HTTPException(400, "No test scenarios to run. Generate some from the guidelines first.")
     rounds = max(1, min(body.max_rounds, 5))
-    job = _start_job("autopilot", lambda emit: autopilot(
-        llm, base, body.agent, suite, agent.get("guidelines", ""), emit, max_rounds=rounds, goal=body.goal,
-        trials=max(1, min(body.trials, 5)), verified=body.verified))
+    new_ids = {s["id"] for s in suite if str(s["id"]).startswith("cand")}
+
+    async def run_autopilot(emit):
+        out = await autopilot(llm, base, body.agent, suite, agent.get("guidelines", ""), emit, max_rounds=rounds,
+                              goal=body.goal, trials=max(1, min(body.trials, 5)), verified=body.verified)
+        annotate_admission(out["run"], new_ids)
+        return out
+
+    job = _start_job("autopilot", run_autopilot)
     return _job_view(job)
 
 

@@ -189,3 +189,24 @@ def test_suspect_graph_check_becomes_a_finding():
     run = {"results": [{"scenario_id": "s1", "suspect_graph": ["Never enters node confirm"]}]}
     f = reviewer.suspect_graph_findings(scenarios, run)
     assert f[0]["kind"] == "overconstrained" and f[0]["fix"] == "drop_graph" and "confirm" in f[0]["why"]
+
+
+def test_admission_red_then_green():
+    from copilot.scenarios import admission
+    red, green = {"passed": False}, {"passed": True}
+    assert admission(red, green)["status"] == "admit"
+    assert admission(green, green)["status"] == "no_repro" and not admission(green, green)["recommended"]
+    assert admission(red, {"passed": False, "suspect_graph": ["Never enters node confirm"]})["status"] == "too_strict"
+    assert admission(red, red)["status"] == "not_fixed_yet"
+
+
+async def test_judge_eval_scores_against_labels():
+    import json as _json
+    from evals.judge_eval import GOLDEN, evaluate
+
+    cases = _json.loads(GOLDEN.read_text())["cases"][:2]
+    # A judge that says "passed" to everything: right on the good call, wrong on the bad one.
+    llm = FakeLLM(json_fn=lambda m: {"assertions": [{"n": i, "passed": True} for i in range(1, 9)], "summary": ""})
+    r = await evaluate(llm, cases, runs=1)
+    assert r["assertions"] == 4 and r["accuracy"] == 0.5 and r["failure_recall"] == 0.0
+    assert r["safety_accuracy"] == 0.5 and r["consistency"] == 1.0

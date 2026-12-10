@@ -57,3 +57,47 @@ def graph_checks(scenario: dict, config: dict, sim: dict) -> list[dict]:
         note = "" if ok else (f"function '{fn}' does not exist in this version" if fn not in functions else "never called")
         checks.append({"check": f"Calls {fn}", "kind": "graph", "passed": ok, "note": note})
     return checks
+
+
+# ---- admitting a new test: red on the current version, green on the fix ---------------
+#
+# A new test earns its place only if it demonstrably tests something:
+#   red  on the current version -> it reproduces the problem (or the missing behaviour)
+#   green on the proposal       -> the change resolves it
+# This is checked with the same Verify run, so it costs nothing extra, and it catches the
+# two ways an LLM-written test goes wrong: it doesn't reproduce anything (passes already),
+# or it is stricter than the behaviour it describes (only a graph check fails).
+
+ADMISSION = {
+    "admit": "Fails on the current version and passes with the change: it catches the problem.",
+    "not_fixed_yet": "Fails on the current version and still fails with the change: a valid test the change doesn't satisfy yet.",
+    "too_strict": "Every assertion passes with the change but a graph check fails: keep it without graph checks.",
+    "no_repro": "Already passes on the current version: it doesn't reproduce the problem, so it adds nothing.",
+    "error": "The simulation failed, so the test couldn't be validated.",
+}
+
+
+def admission(baseline: dict | None, proposal: dict | None) -> dict:
+    if not baseline or not proposal or baseline.get("error") or proposal.get("error"):
+        status = "error"
+    elif baseline["passed"]:
+        status = "no_repro"
+    elif proposal["passed"]:
+        status = "admit"
+    elif proposal.get("suspect_graph"):
+        status = "too_strict"
+    else:
+        status = "not_fixed_yet"
+    return {"status": status, "reason": ADMISSION[status], "recommended": status != "no_repro" and status != "error"}
+
+
+def annotate_admission(run: dict, candidate_ids: set[str]) -> dict:
+    """Mark the new tests in a before/after run with their admission verdict."""
+    if not run.get("baseline"):
+        return run
+    base = {r["scenario_id"]: r for r in run["baseline"]}
+    for r in run["results"]:
+        if r.get("scenario_id") in candidate_ids:
+            r["candidate"] = True
+            r["admission"] = admission(base.get(r["scenario_id"]), r)
+    return run
