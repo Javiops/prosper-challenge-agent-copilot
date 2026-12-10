@@ -40,7 +40,7 @@ export function useTestCall(onEnded: () => void) {
         onDisconnected: () => { setState((s) => (s === 'error' ? s : 'ended')); setBotSpeaking(false); setUserSpeaking(false); setTimeout(onEnded, 1500) },
         onError: (m) => { setError(String((m as { data?: { message?: string } }).data?.message ?? 'Call error')); },
         onTrackStarted: (track, participant) => {
-          if (track.kind === 'audio' && participant && !participant.local) {
+          if (track.kind === 'audio' && !participant?.local) {
             if (!audio.current) { audio.current = new Audio(); audio.current.autoplay = true }
             audio.current.srcObject = new MediaStream([track])
           }
