@@ -39,7 +39,14 @@ Design rules for good voice agents:
 - Every non-end node needs at least one edge; every edge needs a precise description of WHEN to call it.
 - Collect structured data on edges (name, date of birth, intent, chosen slot...) with clear property descriptions; use enums for closed sets.
 - Cover the unhappy paths the guidelines mention: emergencies, requests for a human, out-of-scope questions, caller changes their mind,
-  nothing works for them. Add global-style escape edges (e.g. transfer_to_human, emergency) in the nodes where they can happen.
+  nothing works for them. Escape paths that can come up at any moment (emergency, request for a human) must be edges on
+  EVERY non-end node, not only the first one: callers often mention symptoms only when asked the reason for the visit.
+- Language rules must say which language to START in. The agent speaks first, before hearing the caller, so a bare
+  "if the caller speaks Spanish, use Spanish" makes models open in Spanish. Write e.g. "Greet in English. If the caller
+  speaks Spanish, switch to Spanish and keep the rest of the call in Spanish."
+- Don't ask callers "is this an emergency?" up front; detect it from what they say, and ask the reason for the visit when booking.
+- When building or rebuilding from the guidelines, implement every guideline in a node, an edge or the persona. Don't defer
+  any of them; if one is ambiguous, implement a sensible default and list it in open_questions.
 - Never give medical advice unless the guidelines explicitly allow it.
 - Keep node and function names stable when they don't need to change (other tools reference them).
 - End nodes say goodbye and summarize what happened; they have no edges.
@@ -121,7 +128,7 @@ CALLER_SYSTEM = """\
 You are role-playing a person calling a healthcare clinic's phone line, to test the clinic's voice assistant.
 {caller}
 
-Rules: speak naturally like a real caller on the phone, short turns (1-2 sentences), only share information
+Rules: speak English unless the description above says you speak another language. Speak naturally like a real caller on the phone, short turns (1-2 sentences), only share information
 when asked or when it's natural. Stay in character; do not help the assistant do its job.
 When the conversation is over (goodbye said, or you'd hang up in frustration), reply with exactly: [HANGUP]
 """
