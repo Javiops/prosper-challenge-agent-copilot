@@ -81,8 +81,9 @@ def suspect_graph_findings(scenarios: list[dict], last_run: Optional[dict]) -> l
     """Deterministic: graph checks that failed while every assertion passed in the last run."""
     out = []
     names = {sc["id"] for sc in scenarios}
+    with_graph = {sc["id"] for sc in scenarios if normalize(sc)["graph"]}
     for r in (last_run or {}).get("results", []):
-        if r.get("suspect_graph") and r.get("scenario_id") in names:
+        if r.get("suspect_graph") and r.get("scenario_id") in names & with_graph:
             out.append({"kind": "overconstrained", "scenario_ids": [r["scenario_id"]], "keep": r["scenario_id"],
                         "why": "In the last run every assertion passed but this graph check failed: "
                                + "; ".join(r["suspect_graph"]) + ". The agent behaved correctly by another path.",
@@ -108,6 +109,8 @@ async def review_suite(llm: LLM, scenarios: list[dict], guidelines: str, last_ru
     findings = []
     for f in out.get("findings") or []:
         ids = [i for i in f.get("scenario_ids") or [] if i in known]
+        if f.get("kind") == "duplicate" and (len(ids) < 2 or f.get("keep") not in ids):
+            continue  # a duplicate must say which test to keep, or it is not a duplicate
         if ids and f.get("kind") in ("duplicate", "conflict", "unclear", "overconstrained"):
             findings.append({"kind": f["kind"], "scenario_ids": ids, "keep": f.get("keep") if f.get("keep") in known else None,
                              "why": f.get("why", ""), "suggestion": f.get("suggestion", ""),

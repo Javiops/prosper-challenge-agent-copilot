@@ -446,10 +446,16 @@ async def _run_tests(agent_id: str, body: RunTests, emit=None):
         "trials": trials,
     }
     annotate_admission(run, {c["id"] for c in candidates})
+    agent = store.get_agent(agent_id)  # re-read: the run can take a while
+    # Evidence for the suite linter from every run, proposal checks included: graph checks that failed while
+    # every assertion passed (the agent was right by another path).
+    evidence = agent.setdefault("graph_evidence", {})
+    for r in run["results"] + (run["baseline"] or []):
+        if r.get("suspect_graph") and not r.get("candidate"):
+            evidence[r["scenario_id"]] = r["suspect_graph"]
     if not body.config:
-        agent = store.get_agent(agent_id)  # re-read: the run can take a while
         agent["last_test_run"] = run
-        store.save_agent(agent)
+    store.save_agent(agent)
     return run
 
 
@@ -511,12 +517,18 @@ async def copilot_fix(agent_id: str, body: FixBody):
     return proposal
 
 
+def _graph_evidence_run(agent: dict) -> dict:
+    """Suspect graph checks seen in any run, as a run-shaped dict, for scenarios that still have graph checks."""
+    ev = agent.get("graph_evidence") or {}
+    return {"results": [{"scenario_id": sid, "suspect_graph": checks} for sid, checks in ev.items()]}
+
+
 @app.post("/api/agents/{agent_id}/scenarios/review")
 async def review_test_suite(agent_id: str):
     """Lint the test suite: duplicates, contradictions, untestable scenarios."""
     agent = _agent_or_404(agent_id)
     return {"findings": await reviewer.review_suite(get_llm(), agent.get("scenarios", []), agent.get("guidelines", ""),
-                                                    agent.get("last_test_run"))}
+                                                    _graph_evidence_run(agent))}
 
 
 class ScenarioPatch(BaseModel):

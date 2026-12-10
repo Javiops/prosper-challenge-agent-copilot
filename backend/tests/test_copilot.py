@@ -210,3 +210,15 @@ async def test_judge_eval_scores_against_labels():
     r = await evaluate(llm, cases, runs=1)
     assert r["assertions"] == 4 and r["accuracy"] == 0.5 and r["failure_recall"] == 0.0
     assert r["safety_accuracy"] == 0.5 and r["consistency"] == 1.0
+
+
+@pytest.mark.asyncio
+async def test_suite_review_drops_duplicates_without_a_keeper_and_stale_graph_evidence():
+    scenarios = [{"id": "s1", "name": "A", "caller": "c", "assertions": ["x"]},
+                 {"id": "s2", "name": "B", "caller": "c", "assertions": ["y"]}]
+    llm = FakeLLM(json_responses=[{"findings": [
+        {"kind": "duplicate", "scenario_ids": ["s1", "s2"], "keep": None, "why": "similar, however different"},
+        {"kind": "duplicate", "scenario_ids": ["s1", "s2"], "keep": "s1", "why": "same"}]}])
+    run = {"results": [{"scenario_id": "s2", "suspect_graph": ["Reaches node n"]}]}  # s2 has no graph checks anymore
+    f = await reviewer.review_suite(llm, scenarios, "", run)
+    assert [(x["kind"], x["keep"]) for x in f] == [("duplicate", "s1")]

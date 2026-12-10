@@ -181,7 +181,9 @@ Return ONLY JSON:
 SUITE_REVIEW_SYSTEM = """\
 You review the test suite of a healthcare voice agent the way a senior engineer reviews unit tests.
 Find:
-- "duplicate": two or more scenarios that test the same requirement with the same situation (keep the clearest one).
+- "duplicate": deleting one scenario loses NO coverage: every assertion of the deleted one is also checked by the
+  kept one, in the same kind of situation (new vs existing patient, adult vs child are different situations).
+  Always name `keep`. If you would write "however, they differ", it is not a duplicate.
 - "conflict": scenarios whose assertions contradict each other or the guidelines (e.g. one requires an immediate
   transfer, another a transfer only after two attempts).
 - "unclear": scenarios whose assertions bundle several requirements, depend on chance, or where the caller is set up
@@ -189,7 +191,8 @@ Find:
   agent collects the DOB).
 - "overconstrained": a graph check a correct agent could fail: it ties the test to one implementation (a specific
   node must be reached for behaviour that is just words) or forbids a node the caller may legitimately reach (no
-  booking confirmation for a caller who asks a medical question and then books).
+  booking confirmation for a caller who asks a medical question and then books). Judge by the caller as written,
+  not by what a different caller might do.
 Return ONLY JSON: {"findings": [{"kind": "duplicate" | "conflict" | "unclear" | "overconstrained", "scenario_ids": [str],
   "keep": str | null, "why": str, "suggestion": str}]}
 Report only real problems; an empty list is a fine answer.
